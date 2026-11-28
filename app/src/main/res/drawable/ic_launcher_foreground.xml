@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft Drop Shadow Card -->
+    <path
+        android:fillColor="#060913"
+        android:fillAlpha="0.55"
+        android:pathData="M31,33h48c3.31,0 6,2.69 6,6v34c0,3.31 -2.69,6 -6,6H31c-3.31,0 -6,-2.69 -6,-6V39C25,35.69 27.69,33 31,33z" />
+
+    <!-- Main White Table Card Body -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M30,31h48c3.31,0 6,2.69 6,6v34c0,3.31 -2.69,6 -6,6H30c-3.31,0 -6,-2.69 -6,-6V37C24,33.69 26.69,31 30,31z" />
+
+    <!-- Crimson Header Row Fill -->
+    <path
+        android:fillColor="#BE123C"
+        android:pathData="M30,31h48c3.31,0 6,2.69 6,6v6H24v-6C24,33.69 26.69,31 30,31z" />
+
+    <!-- Header Accent Highlight Dot / Badge -->
+    <path
+        android:fillColor="#FDA4AF"
+        android:pathData="M30,35.5h10c0.83,0 1.5,0.67 1.5,1.5s-0.67,1.5 -1.5,1.5H30c-0.83,0 -1.5,-0.67 -1.5,-1.5S29.17,35.5 30,35.5z" />
+
+    <!-- Horizontal Grid Dividers -->
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M24,53h60v1.8h-60z" />
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M24,64.5h60v1.8h-60z" />
+
+    <!-- Vertical Column Dividers -->
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M43,43h1.8v34h-1.8z" />
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M64,43h1.8v34h-1.8z" />
+
+    <!-- Highlighted Active Cell Accent (Row 2, Col 2) -->
+    <path
+        android:fillColor="#FFE4E6"
+        android:pathData="M44.8,54.8h19.2v9.7h-19.2z" />
+    <path
+        android:fillColor="#BE123C"
+        android:pathData="M48,58.5h12.8c0.66,0 1.2,0.54 1.2,1.2s-0.54,1.2 -1.2,1.2H48c-0.66,0 -1.2,-0.54 -1.2,-1.2S47.34,58.5 48,58.5z" />
+
+    <!-- Crisp Outer Border Frame -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E2E8F0"
+        android:strokeWidth="1.2"
+        android:pathData="M30,31h48c3.31,0 6,2.69 6,6v34c0,3.31 -2.69,6 -6,6H30c-3.31,0 -6,-2.69 -6,-6V37C24,33.69 26.69,31 30,31z" />
+</vector>
