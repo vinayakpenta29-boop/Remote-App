@@ -5,36 +5,36 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Soft Drop Shadow Card -->
+    <!-- Soft Drop Shadow -->
     <path
-        android:fillColor="#060913"
-        android:fillAlpha="0.55"
-        android:pathData="M31,33h48c3.31,0 6,2.69 6,6v34c0,3.31 -2.69,6 -6,6H31c-3.31,0 -6,-2.69 -6,-6V39C25,35.69 27.69,33 31,33z" />
+        android:fillColor="#0F172A"
+        android:fillAlpha="0.25"
+        android:pathData="M31,33.5h48c3.31,0 6,2.69 6,6v34c0,3.31 -2.69,6 -6,6H31c-3.31,0 -6,-2.69 -6,-6v-34C25,36.19 27.69,33.5 31,33.5z" />
 
-    <!-- Main White Table Card Body -->
+    <!-- Crisp Pure White Table Card -->
     <path
-        android:fillColor="#F8FAFC"
+        android:fillColor="#FFFFFF"
         android:pathData="M30,31h48c3.31,0 6,2.69 6,6v34c0,3.31 -2.69,6 -6,6H30c-3.31,0 -6,-2.69 -6,-6V37C24,33.69 26.69,31 30,31z" />
 
-    <!-- Crimson Header Row Fill -->
+    <!-- Deep Teal Table Header Bar -->
     <path
-        android:fillColor="#BE123C"
+        android:fillColor="#0F766E"
         android:pathData="M30,31h48c3.31,0 6,2.69 6,6v6H24v-6C24,33.69 26.69,31 30,31z" />
 
-    <!-- Header Accent Highlight Dot / Badge -->
+    <!-- Header Title Pill -->
     <path
-        android:fillColor="#FDA4AF"
-        android:pathData="M30,35.5h10c0.83,0 1.5,0.67 1.5,1.5s-0.67,1.5 -1.5,1.5H30c-0.83,0 -1.5,-0.67 -1.5,-1.5S29.17,35.5 30,35.5z" />
+        android:fillColor="#CCFBF1"
+        android:pathData="M30,35.5h12c0.83,0 1.5,0.67 1.5,1.5s-0.67,1.5 -1.5,1.5H30c-0.83,0 -1.5,-0.67 -1.5,-1.5S29.17,35.5 30,35.5z" />
 
-    <!-- Horizontal Grid Dividers -->
+    <!-- Horizontal Grid Lines -->
     <path
         android:fillColor="#CBD5E1"
-        android:pathData="M24,53h60v1.8h-60z" />
+        android:pathData="M24,53.2h60v1.8h-60z" />
     <path
         android:fillColor="#CBD5E1"
-        android:pathData="M24,64.5h60v1.8h-60z" />
+        android:pathData="M24,64.8h60v1.8h-60z" />
 
-    <!-- Vertical Column Dividers -->
+    <!-- Vertical Column Lines -->
     <path
         android:fillColor="#CBD5E1"
         android:pathData="M43,43h1.8v34h-1.8z" />
@@ -42,18 +42,11 @@
         android:fillColor="#CBD5E1"
         android:pathData="M64,43h1.8v34h-1.8z" />
 
-    <!-- Highlighted Active Cell Accent (Row 2, Col 2) -->
+    <!-- Highlighted Active Cell (Row 2, Col 2) -->
     <path
-        android:fillColor="#FFE4E6"
-        android:pathData="M44.8,54.8h19.2v9.7h-19.2z" />
+        android:fillColor="#DBEAFE"
+        android:pathData="M44.8,55h19.2v9.8h-19.2z" />
     <path
-        android:fillColor="#BE123C"
-        android:pathData="M48,58.5h12.8c0.66,0 1.2,0.54 1.2,1.2s-0.54,1.2 -1.2,1.2H48c-0.66,0 -1.2,-0.54 -1.2,-1.2S47.34,58.5 48,58.5z" />
-
-    <!-- Crisp Outer Border Frame -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#E2E8F0"
-        android:strokeWidth="1.2"
-        android:pathData="M30,31h48c3.31,0 6,2.69 6,6v34c0,3.31 -2.69,6 -6,6H30c-3.31,0 -6,-2.69 -6,-6V37C24,33.69 26.69,31 30,31z" />
+        android:fillColor="#2563EB"
+        android:pathData="M48,58.7h12.8c0.66,0 1.2,0.54 1.2,1.2s-0.54,1.2 -1.2,1.2H48c-0.66,0 -1.2,-0.54 -1.2,-1.2S47.34,58.7 48,58.7z" />
 </vector>
