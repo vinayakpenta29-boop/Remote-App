@@ -46,7 +46,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var eyeToggleBtn: ImageButton
     private val bottomButtons = mutableListOf<MaterialButton>()
     private var suppressSwitchCallbacks = false
-    private var isBottomDockVisible = true
+    private var isBottomDockVisible = false
 
     private val prefs by lazy {
         getSharedPreferences("table_creator_prefs", Context.MODE_PRIVATE)
@@ -529,6 +529,13 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         saveDocumentState()
     }
+
+    override fun onStart() {
+        super.onStart()
+        isBottomDockVisible = false
+        updateBottomDockVisibility()
+    }
+        
 
     private fun updateBottomDockVisibility() {
         dockCard.visibility = if (isBottomDockVisible) View.VISIBLE else View.GONE
