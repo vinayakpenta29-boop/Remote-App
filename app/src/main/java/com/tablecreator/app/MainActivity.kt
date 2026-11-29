@@ -42,8 +42,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var clearSelectionBtn: TextView
     private lateinit var salesmanSwitch: SwitchMaterial
     private lateinit var helperSwitch: SwitchMaterial
+    private lateinit var dockCard: MaterialCardView
+    private lateinit var eyeToggleBtn: ImageButton
     private val bottomButtons = mutableListOf<MaterialButton>()
     private var suppressSwitchCallbacks = false
+    private var isBottomDockVisible = true
 
     private val prefs by lazy {
         getSharedPreferences("table_creator_prefs", Context.MODE_PRIVATE)
@@ -65,6 +68,7 @@ class MainActivity : AppCompatActivity() {
         private const val INDIGO_SOFT = "#EFF6FF"
         private const val INDIGO_BORDER = "#BFDBFE"
         private const val TEAL_PDF = "#0F766E"
+        private const val DANGER_RED = "#DC2626"
 
         // A4 Landscape dimensions in PostScript points (1 inch = 72 pt, 1 cm = 28.3465 pt)
         private const val PT_PER_CM = 72f / 2.54f
@@ -100,7 +104,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showPremiumDialog(builder: MaterialAlertDialogBuilder): AlertDialog {
+    private fun showPremiumDialog(
+        builder: MaterialAlertDialogBuilder,
+        isDestructive: Boolean = false
+    ): AlertDialog {
         val dialog = builder.create()
         dialog.setOnShowListener {
             dialog.window?.let { win ->
@@ -113,7 +120,9 @@ class MainActivity : AppCompatActivity() {
                 win.setBackgroundDrawable(bg)
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
-                setTextColor(Color.parseColor(INDIGO_ACCENT))
+                setTextColor(
+                    Color.parseColor(if (isDestructive) DANGER_RED else INDIGO_ACCENT)
+                )
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 isAllCaps = false
             }
@@ -176,6 +185,22 @@ class MainActivity : AppCompatActivity() {
         titleBlock.addView(appTitle)
         titleBlock.addView(appSubtitle)
 
+        // Eye Icon Button between Table Creator Title and Export PDF Button
+        eyeToggleBtn = ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_view)
+            contentDescription = "Toggle Bottom Tools"
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dpInt(8f), dpInt(8f), dpInt(8f), dpInt(8f))
+            val sizePx = dpInt(38f)
+            val lp = LinearLayout.LayoutParams(sizePx, sizePx)
+            lp.setMargins(dpInt(6f), 0, dpInt(8f), 0)
+            layoutParams = lp
+            setOnClickListener {
+                isBottomDockVisible = !isBottomDockVisible
+                updateBottomDockVisibility()
+            }
+        }
+
         val exportBtn = MaterialButton(this).apply {
             text = "Export PDF"
             textSize = 12f
@@ -205,6 +230,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         topBar.addView(titleBlock)
+        topBar.addView(eyeToggleBtn)
         topBar.addView(exportBtn)
         topBar.addView(menuBtn)
         topCard.addView(topBar)
@@ -410,8 +436,8 @@ class MainActivity : AppCompatActivity() {
         canvasCard.addView(verticalScroll)
         root.addView(canvasCard)
 
-        // 5. Rounded Floating Bottom Action Dock
-        val dockCard = MaterialCardView(this).apply {
+        // 5. Rounded Floating Bottom Action Dock (toggled by Eye button)
+        dockCard = MaterialCardView(this).apply {
             setCardBackgroundColor(Color.parseColor(SURFACE_WHITE))
             radius = dp(24f)
             cardElevation = dp(4f)
@@ -436,14 +462,14 @@ class MainActivity : AppCompatActivity() {
         val actions = listOf(
             "Edit Cell" to { showCellEditorDialog() },
             "Bold Toggle" to { toggleCellBold() },
-            "Remove Cell" to { removeSelectedCell() },
+            "Remove Cell" to { confirmRemoveSelectedCell() },
             "Fill Color" to { showColorPickerDialog() },
             "Col Width (cm)" to { showColumnWidthDialog() },
             "Row Height (cm)" to { showRowHeightDialog() },
             "+ Column" to { addColumn() },
-            "- Column" to { removeColumn() },
+            "- Column" to { confirmRemoveColumn() },
             "+ Row" to { addRow() },
-            "- Row" to { removeRow() },
+            "- Row" to { confirmRemoveRow() },
             "Top Header" to { showTopHeaderDialog() },
             "Borders & Curve" to { showBorderStyleDialog() }
         )
@@ -494,6 +520,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(dockCard)
 
         setContentView(root)
+        updateBottomDockVisibility()
         updateToolbarEnabledState()
         updateStatus()
     }
@@ -501,6 +528,24 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         saveDocumentState()
+    }
+
+    private fun updateBottomDockVisibility() {
+        dockCard.visibility = if (isBottomDockVisible) View.VISIBLE else View.GONE
+        eyeToggleBtn.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            if (isBottomDockVisible) {
+                setColor(Color.parseColor(INDIGO_SOFT))
+                setStroke(dpInt(1.2f), Color.parseColor(INDIGO_ACCENT))
+            } else {
+                setColor(Color.parseColor(SURFACE_PILL))
+                setStroke(dpInt(1f), Color.parseColor(BORDER_HAIRLINE))
+            }
+        }
+        eyeToggleBtn.setColorFilter(
+            Color.parseColor(if (isBottomDockVisible) INDIGO_ACCENT else SLATE_MUTED)
+        )
+        eyeToggleBtn.alpha = if (isBottomDockVisible) 1.0f else 0.65f
     }
 
     private fun showExportMenu(anchor: View) {
@@ -523,10 +568,6 @@ class MainActivity : AppCompatActivity() {
         popup.show()
     }
 
-    /**
-     * Renders the table onto an A4 Landscape canvas with exact 1.0 cm left and right margins
-     * and balanced 0.6 cm top and bottom margins so it fills the full sheet cleanly.
-     */
     private fun drawTableFittedOnA4Landscape(canvas: Canvas, pageWidthPts: Int, pageHeightPts: Int) {
         val sideMarginPts = 1.0f * PT_PER_CM   // Exact 1 cm left and 1 cm right margin
         val topBottomMarginPts = 0.6f * PT_PER_CM
@@ -774,7 +815,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Table reset", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null)
-        showPremiumDialog(builder)
+        showPremiumDialog(builder, isDestructive = true)
     }
 
     private fun showManageNamesDialog(isSalesman: Boolean) {
@@ -1125,30 +1166,48 @@ class MainActivity : AppCompatActivity() {
         saveDocumentState()
     }
 
-    private fun removeSelectedCell() {
+    private fun confirmRemoveSelectedCell() {
         val doc = tableView.document
         if (tableView.isMultiSelectMode && tableView.multiSelectedCells.isNotEmpty()) {
-            val sortedTargets = tableView.multiSelectedCells.sortedWith(
-                compareBy<Pair<Int, Int>> { it.second }.thenByDescending { it.first }
-            )
-            for ((r, c) in sortedTargets) {
-                doc.removeCellAndShiftUp(r, c)
-            }
-            tableView.clearMultiSelection()
-            tableView.invalidate()
-            saveDocumentState()
-            updateStatus()
-            Toast.makeText(this, "Removed selected cells & shifted column up", Toast.LENGTH_SHORT).show()
+            val count = tableView.multiSelectedCells.size
+            val builder = MaterialAlertDialogBuilder(this)
+                .setTitle("Remove $count Selected Cells?")
+                .setMessage("This will delete the selected cell values and shift cells below them upward in their columns.")
+                .setPositiveButton("Remove") { _, _ ->
+                    val sortedTargets = tableView.multiSelectedCells.sortedWith(
+                        compareBy<Pair<Int, Int>> { it.second }.thenByDescending { it.first }
+                    )
+                    for ((r, c) in sortedTargets) {
+                        doc.removeCellAndShiftUp(r, c)
+                    }
+                    tableView.clearMultiSelection()
+                    tableView.invalidate()
+                    saveDocumentState()
+                    updateStatus()
+                    Toast.makeText(this, "Removed $count cells & shifted column up", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Cancel", null)
+            showPremiumDialog(builder, isDestructive = true)
             return
         }
 
         val r = tableView.selectedRow
         val c = tableView.selectedCol
-        doc.removeCellAndShiftUp(r, c)
-        tableView.invalidate()
-        saveDocumentState()
-        updateStatus()
-        Toast.makeText(this, "Removed cell [R${r + 1}, C${c + 1}]", Toast.LENGTH_SHORT).show()
+        val cellText = doc.rows.getOrNull(r)?.cells?.getOrNull(c)?.text?.trim().orEmpty()
+        val detail = if (cellText.isNotEmpty()) " (\"$cellText\")" else ""
+
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle("Remove Cell [R${r + 1}, C${c + 1}]?")
+            .setMessage("Delete this cell$detail and shift cells below it upward in this column?")
+            .setPositiveButton("Remove") { _, _ ->
+                doc.removeCellAndShiftUp(r, c)
+                tableView.invalidate()
+                saveDocumentState()
+                updateStatus()
+                Toast.makeText(this, "Removed cell [R${r + 1}, C${c + 1}]", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+        showPremiumDialog(builder, isDestructive = true)
     }
 
     private fun showColorPickerDialog() {
@@ -1356,18 +1415,31 @@ class MainActivity : AppCompatActivity() {
         saveDocumentState()
     }
 
-    private fun removeColumn() {
+    private fun confirmRemoveColumn() {
         val doc = tableView.document
-        if (doc.columns.size <= 1) return
+        if (doc.columns.size <= 1) {
+            Toast.makeText(this, "At least 1 column is required", Toast.LENGTH_SHORT).show()
+            return
+        }
         val idx = tableView.selectedCol.coerceIn(0, doc.columns.lastIndex)
-        doc.columns.removeAt(idx)
-        doc.rows.forEach { if (idx < it.cells.size) it.cells.removeAt(idx) }
-        tableView.selectedCol = (idx - 1).coerceAtLeast(0)
-        tableView.clearMultiSelection()
-        tableView.requestLayout()
-        tableView.invalidate()
-        saveDocumentState()
-        updateStatus()
+        val colName = doc.columns[idx].headerText
+
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle("Remove Column ${idx + 1} (\"$colName\")?")
+            .setMessage("This will permanently delete the entire \"$colName\" column and all data inside it.")
+            .setPositiveButton("Remove") { _, _ ->
+                doc.columns.removeAt(idx)
+                doc.rows.forEach { if (idx < it.cells.size) it.cells.removeAt(idx) }
+                tableView.selectedCol = (idx - 1).coerceAtLeast(0)
+                tableView.clearMultiSelection()
+                tableView.requestLayout()
+                tableView.invalidate()
+                saveDocumentState()
+                updateStatus()
+                Toast.makeText(this, "Removed column \"$colName\"", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+        showPremiumDialog(builder, isDestructive = true)
     }
 
     private fun addRow() {
@@ -1380,18 +1452,30 @@ class MainActivity : AppCompatActivity() {
         saveDocumentState()
     }
 
-    private fun removeRow() {
+    private fun confirmRemoveRow() {
         val doc = tableView.document
-        if (doc.rows.size <= 1) return
+        if (doc.rows.size <= 1) {
+            Toast.makeText(this, "At least 1 row is required", Toast.LENGTH_SHORT).show()
+            return
+        }
         val idx = tableView.selectedRow.coerceIn(0, doc.rows.lastIndex)
-        doc.rows.removeAt(idx)
-        doc.autoFillSerialNumbers()
-        tableView.selectedRow = (idx - 1).coerceAtLeast(0)
-        tableView.clearMultiSelection()
-        tableView.requestLayout()
-        tableView.invalidate()
-        saveDocumentState()
-        updateStatus()
+
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle("Remove Row ${idx + 1}?")
+            .setMessage("This will permanently delete Row ${idx + 1} across all columns.")
+            .setPositiveButton("Remove") { _, _ ->
+                doc.rows.removeAt(idx)
+                doc.autoFillSerialNumbers()
+                tableView.selectedRow = (idx - 1).coerceAtLeast(0)
+                tableView.clearMultiSelection()
+                tableView.requestLayout()
+                tableView.invalidate()
+                saveDocumentState()
+                updateStatus()
+                Toast.makeText(this, "Removed Row ${idx + 1}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+        showPremiumDialog(builder, isDestructive = true)
     }
 
     private fun showTopHeaderDialog() {
