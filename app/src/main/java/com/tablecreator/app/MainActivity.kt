@@ -548,9 +548,11 @@ class MainActivity : AppCompatActivity() {
         floorTabsContainer.addView(addFloorPill)
     }
 
-    internal fun switchToFloor(index: Int) {
+    internal fun switchToFloor(index: Int, saveCurrentBeforeSwitch: Boolean = true) {
         if (index !in workspace.floors.indices) return
-        saveDocumentState()
+        if (saveCurrentBeforeSwitch && workspace.activeFloorIndex in workspace.floors.indices) {
+            workspace.activeFloor.document = tableView.document
+        }
         workspace.activeFloorIndex = index
         val targetFloor = workspace.activeFloor
         targetFloor.document.autoFillSerialNumbers()
@@ -582,7 +584,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun saveDocumentState() {
-        if (workspace.floors.isNotEmpty()) {
+        if (workspace.floors.isNotEmpty() && workspace.activeFloorIndex in workspace.floors.indices) {
             workspace.activeFloor.document = tableView.document
         }
         prefs.edit()
@@ -640,25 +642,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun showTopOverflowMenu(anchor: View) {
         val popup = PopupMenu(this, anchor)
-        popup.menu.add(0, 1, 0, "Add Salesman Names")
-        popup.menu.add(0, 2, 1, "Add Helper Names")
-        popup.menu.add(0, 3, 2, "Add / Manage Floors")
-        popup.menu.add(0, 4, 3, "Reset Current Floor Table")
+        popup.menu.add(0, 1, 0, "Add Names")
+        popup.menu.add(0, 2, 1, "Add / Manage Floors")
+        popup.menu.add(0, 3, 2, "Reset Current Floor Table")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> {
-                    showManageNamesDialog(isSalesman = true)
+                    showUnifiedAddNamesDialog()
                     true
                 }
                 2 -> {
-                    showManageNamesDialog(isSalesman = false)
-                    true
-                }
-                3 -> {
                     showAddFloorDialog()
                     true
                 }
-                4 -> {
+                3 -> {
                     confirmResetTable()
                     true
                 }
