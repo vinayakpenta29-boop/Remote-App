@@ -89,10 +89,13 @@ internal fun MainActivity.downloadPrintTableA4Landscape() {
 
         pdfDocument.finishPage(page)
 
+        val floorSlug = workspace.activeFloor.floorName
+            .replace(Regex("[^a-zA-Z0-9\\u0900-\\u097F_-]"), "_")
+            .ifBlank { "Floor" }
         val safeTitle = tableView.document.mainTitle
             .replace(Regex("[^a-zA-Z0-9\\u0900-\\u097F_-]"), "_")
             .ifBlank { "Print_Table" }
-        val fileName = "${safeTitle}_A4_${System.currentTimeMillis()}.pdf"
+        val fileName = "${safeTitle}_${floorSlug}_A4_${System.currentTimeMillis()}.pdf"
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
@@ -116,7 +119,7 @@ internal fun MainActivity.downloadPrintTableA4Landscape() {
 
         Toast.makeText(
             this,
-            "Downloaded A4 PDF (1cm margins): Downloads/$fileName",
+            "Downloaded ${workspace.activeFloor.floorName} PDF: Downloads/$fileName",
             Toast.LENGTH_LONG
         ).show()
     } catch (e: Exception) {
@@ -135,7 +138,8 @@ internal fun MainActivity.openPrintPreviewA4Landscape() {
         return
     }
 
-    val jobName = "${tableView.document.mainTitle.ifBlank { "Table" }}_A4_Landscape"
+    val floorLabel = workspace.activeFloor.floorName
+    val jobName = "${tableView.document.mainTitle.ifBlank { "Table" }}_${floorLabel}_A4_Landscape"
     val attributes = PrintAttributes.Builder()
         .setMediaSize(PrintAttributes.MediaSize.ISO_A4.asLandscape())
         .setResolution(PrintAttributes.Resolution("a4_300dpi", "A4 300 DPI", 300, 300))
