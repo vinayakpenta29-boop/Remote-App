@@ -3,6 +3,7 @@ package com.tablecreator.app
 import android.graphics.Color
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 enum class AssignmentMode {
     NONE,
@@ -132,7 +133,6 @@ data class TableDocument(
             autoFillSerialNumbers()
             return
         }
-        // Shift cells below (rowIdx) upward within this single column
         for (r in rowIdx until rows.lastIndex) {
             val currentCell = rows[r].cells.getOrNull(colIdx) ?: continue
             val nextCell = rows[r + 1].cells.getOrNull(colIdx) ?: continue
@@ -142,7 +142,6 @@ data class TableDocument(
             currentCell.textColor = nextCell.textColor
             currentCell.alignCenter = nextCell.alignCenter
         }
-        // Reset the bottom-most cell in this column so it is clean and ready
         rows.lastOrNull()?.cells?.getOrNull(colIdx)?.apply {
             text = ""
             isBold = false
@@ -187,33 +186,50 @@ data class TableDocument(
         return used
     }
 
-    fun toJsonString(): String {
-        val root = JSONObject().apply {
-            put("mainTitle", mainTitle)
-            put("showMainTitle", showMainTitle)
-            put("mainTitleSizeSp", mainTitleSizeSp.toDouble())
-            put("subHeaderLeft", subHeaderLeft)
-            put("subHeaderMiddle", subHeaderMiddle)
-            put("subHeaderRight", subHeaderRight)
-            put("showSubHeader", showSubHeader)
-            put("subHeaderSizeSp", subHeaderSizeSp.toDouble())
-            put("subHeaderRadiusDp", subHeaderRadiusDp.toDouble())
-            put("borderWidthDp", borderWidthDp.toDouble())
-            put("borderColor", borderColor)
-            put("tableCornerRadiusDp", tableCornerRadiusDp.toDouble())
-            put("fontSizeSp", fontSizeSp.toDouble())
-            put("salesmanNames", JSONArray().apply { salesmanNames.forEach { put(it) } })
-            put("helperNames", JSONArray().apply { helperNames.forEach { put(it) } })
-            put("columns", JSONArray().apply { columns.forEach { put(it.toJson()) } })
-            put("rows", JSONArray().apply { rows.forEach { put(it.toJson()) } })
+    fun deepCopy(clearCellValues: Boolean = false): TableDocument {
+        val copied = fromJsonString(toJsonString()) ?: createSampleLikeImage()
+        if (clearCellValues) {
+            for (r in copied.rows.indices) {
+                for (c in copied.columns.indices) {
+                    if (!copied.isSerialColumn(c)) {
+                        copied.rows[r].cells.getOrNull(c)?.apply {
+                            text = ""
+                            isBold = false
+                            bgColor = Color.WHITE
+                        }
+                    }
+                }
+            }
+            copied.autoFillSerialNumbers()
         }
-        return root.toString()
+        return copied
     }
 
+    fun toJsonObject(): JSONObject = JSONObject().apply {
+        put("mainTitle", mainTitle)
+        put("showMainTitle", showMainTitle)
+        put("mainTitleSizeSp", mainTitleSizeSp.toDouble())
+        put("subHeaderLeft", subHeaderLeft)
+        put("subHeaderMiddle", subHeaderMiddle)
+        put("subHeaderRight", subHeaderRight)
+        put("showSubHeader", showSubHeader)
+        put("subHeaderSizeSp", subHeaderSizeSp.toDouble())
+        put("subHeaderRadiusDp", subHeaderRadiusDp.toDouble())
+        put("borderWidthDp", borderWidthDp.toDouble())
+        put("borderColor", borderColor)
+        put("tableCornerRadiusDp", tableCornerRadiusDp.toDouble())
+        put("fontSizeSp", fontSizeSp.toDouble())
+        put("salesmanNames", JSONArray().apply { salesmanNames.forEach { put(it) } })
+        put("helperNames", JSONArray().apply { helperNames.forEach { put(it) } })
+        put("columns", JSONArray().apply { columns.forEach { put(it.toJson()) } })
+        put("rows", JSONArray().apply { rows.forEach { put(it.toJson()) } })
+    }
+
+    fun toJsonString(): String = toJsonObject().toString()
+
     companion object {
-        fun fromJsonString(json: String): TableDocument? {
+        fun fromJsonObject(obj: JSONObject): TableDocument? {
             return try {
-                val obj = JSONObject(json)
                 val doc = TableDocument(
                     mainTitle = obj.optString("mainTitle", "व्हि. आर. पवार सारीज"),
                     showMainTitle = obj.optBoolean("showMainTitle", true),
@@ -257,6 +273,14 @@ data class TableDocument(
                 }
 
                 if (doc.columns.isEmpty() || doc.rows.isEmpty()) null else doc
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        fun fromJsonString(json: String): TableDocument? {
+            return try {
+                fromJsonObject(JSONObject(json))
             } catch (_: Exception) {
                 null
             }
@@ -311,6 +335,72 @@ data class TableDocument(
             }
             doc.autoFillSerialNumbers()
             return doc
+        }
+    }
+}
+
+data class FloorSheet(
+    val id: String = UUID.randomUUID().toString(),
+    var floorName: String,
+    var document: TableDocument
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("floorName", floorName)
+        put("document", document.toJsonObject())
+    }
+
+    companion object {
+        fun fromJson(obj: JSONObject): FloorSheet? {
+            val name = obj.optString("floorName", "").trim().ifEmpty { "Floor" }
+            val docObj = obj.optJSONObject("document") ?: return null
+            val doc = TableDocument.fromJsonObject(docObj) ?: return null
+            return FloorSheet(
+                id = obj.optString("id", UUID.randomUUID().toString()),
+                floorName = name,
+                document = doc
+            )
+        }
+    }
+}
+
+data class MultiFloorWorkspace(
+    val floors: MutableList<FloorSheet> = mutableListOf(),
+    var activeFloorIndex: Int = 0
+) {
+    val activeFloor: FloorSheet
+        get() {
+            if (floors.isEmpty()) {
+                floors.add(FloorSheet(floorName = "4th Floor", document = TableDocument.createSampleLikeImage()))
+            }
+            activeFloorIndex = activeFloorIndex.coerceIn(0, floors.lastIndex)
+            return floors[activeFloorIndex]
+        }
+
+    fun toJsonString(): String = JSONObject().apply {
+        put("activeFloorIndex", activeFloorIndex)
+        put("floors", JSONArray().apply {
+            floors.forEach { put(it.toJson()) }
+        })
+    }.toString()
+
+    companion object {
+        fun fromJsonString(json: String): MultiFloorWorkspace? {
+            return try {
+                val obj = JSONObject(json)
+                val list = mutableListOf<FloorSheet>()
+                val arr = obj.optJSONArray("floors")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        arr.optJSONObject(i)?.let { FloorSheet.fromJson(it)?.let(list::add) }
+                    }
+                }
+                if (list.isEmpty()) return null
+                val idx = obj.optInt("activeFloorIndex", 0).coerceIn(0, list.lastIndex)
+                MultiFloorWorkspace(floors = list, activeFloorIndex = idx)
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 }
