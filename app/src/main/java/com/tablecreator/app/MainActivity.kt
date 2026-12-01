@@ -35,8 +35,6 @@ class MainActivity : AppCompatActivity() {
     internal var isBottomDockVisible = false
 
     internal var workspace: MultiFloorWorkspace = MultiFloorWorkspace()
-    internal val sharedSalesmanNames: MutableList<String> = mutableListOf()
-    internal val sharedHelperNames: MutableList<String> = mutableListOf()
 
     internal val prefs by lazy {
         getSharedPreferences("table_creator_prefs", Context.MODE_PRIVATE)
@@ -531,7 +529,6 @@ class MainActivity : AppCompatActivity() {
             floorTabsContainer.addView(pill)
         }
 
-        // "+ Add Floor" Pill Button
         val addFloorPill = TextView(this).apply {
             text = "+ Add Floor"
             textSize = 12f
@@ -556,7 +553,6 @@ class MainActivity : AppCompatActivity() {
         saveDocumentState()
         workspace.activeFloorIndex = index
         val targetFloor = workspace.activeFloor
-        syncSharedNamesToDocument(targetFloor.document)
         targetFloor.document.autoFillSerialNumbers()
         tableView.clearMultiSelection()
         tableView.selectedRow = 0
@@ -565,13 +561,6 @@ class MainActivity : AppCompatActivity() {
         rebuildFloorTabs()
         saveDocumentState()
         updateStatus()
-    }
-
-    internal fun syncSharedNamesToDocument(doc: TableDocument) {
-        doc.salesmanNames.clear()
-        doc.salesmanNames.addAll(sharedSalesmanNames)
-        doc.helperNames.clear()
-        doc.helperNames.addAll(sharedHelperNames)
     }
 
     internal fun updateBottomDockVisibility() {
@@ -594,9 +583,7 @@ class MainActivity : AppCompatActivity() {
 
     internal fun saveDocumentState() {
         if (workspace.floors.isNotEmpty()) {
-            val active = workspace.activeFloor
-            active.document = tableView.document
-            syncSharedNamesToDocument(active.document)
+            workspace.activeFloor.document = tableView.document
         }
         prefs.edit()
             .putString(KEY_FLOORS_WORKSPACE_JSON, workspace.toJsonString())
@@ -605,31 +592,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadSavedStateIntoDocument() {
-        readNamesFromPrefs(KEY_SALESMAN_JSON)?.let {
-            sharedSalesmanNames.clear()
-            sharedSalesmanNames.addAll(it)
-        }
-        readNamesFromPrefs(KEY_HELPER_JSON)?.let {
-            sharedHelperNames.clear()
-            sharedHelperNames.addAll(it)
-        }
-
         val savedWorkspaceJson = prefs.getString(KEY_FLOORS_WORKSPACE_JSON, null)
         val restoredWorkspace = savedWorkspaceJson?.let { MultiFloorWorkspace.fromJsonString(it) }
 
         if (restoredWorkspace != null && restoredWorkspace.floors.isNotEmpty()) {
             workspace = restoredWorkspace
         } else {
-            // Migrate existing single-table data into "4th Floor"
             val legacyDoc = prefs.getString(KEY_TABLE_DOC_JSON, null)
                 ?.let { TableDocument.fromJsonString(it) }
                 ?: TableDocument.createSampleLikeImage()
 
-            if (sharedSalesmanNames.isEmpty() && legacyDoc.salesmanNames.isNotEmpty()) {
-                sharedSalesmanNames.addAll(legacyDoc.salesmanNames)
+            if (legacyDoc.salesmanNames.isEmpty()) {
+                readNamesFromPrefs(KEY_SALESMAN_JSON)?.let { legacyDoc.salesmanNames.addAll(it) }
             }
-            if (sharedHelperNames.isEmpty() && legacyDoc.helperNames.isNotEmpty()) {
-                sharedHelperNames.addAll(legacyDoc.helperNames)
+            if (legacyDoc.helperNames.isEmpty()) {
+                readNamesFromPrefs(KEY_HELPER_JSON)?.let { legacyDoc.helperNames.addAll(it) }
             }
 
             workspace = MultiFloorWorkspace(
@@ -639,7 +616,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         val currentDoc = workspace.activeFloor.document
-        syncSharedNamesToDocument(currentDoc)
         currentDoc.autoFillSerialNumbers()
         tableView.document = currentDoc
         saveDocumentState()
@@ -660,23 +636,6 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             null
         }
-    }
-
-    internal fun saveNamesToPrefs(key: String, names: List<String>) {
-        if (key == KEY_SALESMAN_JSON) {
-            sharedSalesmanNames.clear()
-            sharedSalesmanNames.addAll(names)
-        } else if (key == KEY_HELPER_JSON) {
-            sharedHelperNames.clear()
-            sharedHelperNames.addAll(names)
-        }
-        val array = JSONArray()
-        for (name in names) {
-            array.put(name)
-        }
-        prefs.edit().putString(key, array.toString()).apply()
-        syncSharedNamesToDocument(tableView.document)
-        saveDocumentState()
     }
 
     private fun showTopOverflowMenu(anchor: View) {
