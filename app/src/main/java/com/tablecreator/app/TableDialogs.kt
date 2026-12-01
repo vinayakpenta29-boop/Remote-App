@@ -74,31 +74,174 @@ internal fun MainActivity.showPremiumDialog(
     return dialog
 }
 
-internal fun MainActivity.confirmResetTable() {
+internal fun MainActivity.showAddFloorDialog() {
+    val container = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dpInt(22f), dpInt(12f), dpInt(22f), dpInt(8f))
+    }
+
+    val floorInput = EditText(this).apply {
+        stylePremiumInput(this, "Enter floor name (e.g. 3rd Floor)")
+    }
+
+    val presetsLabel = TextView(this).apply {
+        text = "Quick Select Floor Name:"
+        textSize = 12f
+        setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
+        setPadding(0, dpInt(12f), 0, dpInt(6f))
+    }
+
+    val presetsScroll = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+    }
+    val presetsRow = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+    }
+
+    val presets = listOf("Ground Floor", "1st Floor", "2nd Floor", "3rd Floor", "4th Floor", "5th Floor")
+    for (preset in presets) {
+        val chip = TextView(this).apply {
+            text = preset
+            textSize = 12f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            setTextColor(Color.parseColor(MainActivity.INDIGO_ACCENT))
+            background = roundedBackground(MainActivity.INDIGO_SOFT, MainActivity.INDIGO_BORDER, radiusDp = 12f, strokeDp = 1f)
+            setPadding(dpInt(11f), dpInt(6f), dpInt(11f), dpInt(6f))
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.setMargins(0, 0, dpInt(6f), 0)
+            layoutParams = lp
+            setOnClickListener { floorInput.setText(preset) }
+        }
+        presetsRow.addView(chip)
+    }
+    presetsScroll.addView(presetsRow)
+
+    val copyLayoutCheck = CheckBox(this).apply {
+        text = "Copy current floor's columns & header layout"
+        isChecked = true
+        setTextColor(Color.parseColor(MainActivity.SLATE_INK))
+        buttonTintList = ColorStateList.valueOf(Color.parseColor(MainActivity.INDIGO_ACCENT))
+        setPadding(0, dpInt(12f), 0, 0)
+    }
+
+    container.addView(floorInput)
+    container.addView(presetsLabel)
+    container.addView(presetsScroll)
+    container.addView(copyLayoutCheck)
+
     val builder = MaterialAlertDialogBuilder(this)
-        .setTitle("Reset Table?")
-        .setMessage("This resets the table layout and cell entries while keeping your saved Salesman and Helper lists.")
-        .setPositiveButton("Reset") { _, _ ->
-            val savedSalesmen = ArrayList(tableView.document.salesmanNames)
-            val savedHelpers = ArrayList(tableView.document.helperNames)
-            val fresh = TableDocument.createSampleLikeImage().apply {
-                salesmanNames.clear()
-                salesmanNames.addAll(savedSalesmen)
-                helperNames.clear()
-                helperNames.addAll(savedHelpers)
+        .setTitle("Add New Floor Table")
+        .setMessage("Create a separate table sheet for another floor.")
+        .setView(container)
+        .setPositiveButton("Create Floor") { _, _ ->
+            val newFloorName = floorInput.text.toString().trim()
+            if (newFloorName.isEmpty()) {
+                Toast.makeText(this, "Please enter a floor name", Toast.LENGTH_SHORT).show()
+                return@setPositiveButton
             }
+            if (workspace.floors.any { it.floorName.equals(newFloorName, ignoreCase = true) }) {
+                Toast.makeText(this, "\"$newFloorName\" already exists", Toast.LENGTH_SHORT).show()
+                return@setPositiveButton
+            }
+
+            saveDocumentState()
+            val newDoc = if (copyLayoutCheck.isChecked) {
+                tableView.document.deepCopy(clearCellValues = true)
+            } else {
+                TableDocument.createSampleLikeImage()
+            }
+            syncSharedNamesToDocument(newDoc)
+
+            workspace.floors.add(FloorSheet(floorName = newFloorName, document = newDoc))
+            switchToFloor(workspace.floors.lastIndex)
+            Toast.makeText(this, "Added & opened $newFloorName", Toast.LENGTH_SHORT).show()
+        }
+        .setNegativeButton("Cancel", null)
+    showPremiumDialog(builder)
+}
+
+internal fun MainActivity.showFloorOptionsDialog(floorIndex: Int) {
+    val floor = workspace.floors.getOrNull(floorIndex) ?: return
+
+    val container = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dpInt(22f), dpInt(12f), dpInt(22f), dpInt(8f))
+    }
+
+    val renameInput = EditText(this).apply {
+        stylePremiumInput(this, "Floor Name")
+        setText(floor.floorName)
+    }
+    container.addView(renameInput)
+
+    val builder = MaterialAlertDialogBuilder(this)
+        .setTitle("Manage \"${floor.floorName}\"")
+        .setView(container)
+        .setPositiveButton("Save Name") { _, _ ->
+            val updated = renameInput.text.toString().trim()
+            if (updated.isNotEmpty()) {
+                floor.floorName = updated
+                rebuildFloorTabs()
+                saveDocumentState()
+                updateStatus()
+            }
+        }
+        .setNegativeButton("Cancel", null)
+
+    if (workspace.floors.size > 1) {
+        builder.setNeutralButton("Delete Floor") { _, _ ->
+            confirmDeleteFloor(floorIndex)
+        }
+    }
+
+    val dialog = showPremiumDialog(builder)
+    dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.apply {
+        setTextColor(Color.parseColor(MainActivity.DANGER_RED))
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        isAllCaps = false
+    }
+}
+
+private fun MainActivity.confirmDeleteFloor(floorIndex: Int) {
+    val floor = workspace.floors.getOrNull(floorIndex) ?: return
+    val builder = MaterialAlertDialogBuilder(this)
+        .setTitle("Delete \"${floor.floorName}\"?")
+        .setMessage("This will permanently remove \"${floor.floorName}\" and its entire table.")
+        .setPositiveButton("Delete") { _, _ ->
+            workspace.floors.removeAt(floorIndex)
+            val nextIdx = (floorIndex - 1).coerceIn(0, workspace.floors.lastIndex)
+            workspace.activeFloorIndex = nextIdx
+            switchToFloor(nextIdx)
+            Toast.makeText(this, "Deleted ${floor.floorName}", Toast.LENGTH_SHORT).show()
+        }
+        .setNegativeButton("Cancel", null)
+    showPremiumDialog(builder, isDestructive = true)
+}
+
+internal fun MainActivity.confirmResetTable() {
+    val floorName = workspace.activeFloor.floorName
+    val builder = MaterialAlertDialogBuilder(this)
+        .setTitle("Reset $floorName Table?")
+        .setMessage("This resets $floorName's table layout and cell entries while keeping your saved Salesman and Helper lists and other floors.")
+        .setPositiveButton("Reset") { _, _ ->
+            val fresh = TableDocument.createSampleLikeImage()
+            syncSharedNamesToDocument(fresh)
+            workspace.activeFloor.document = fresh
             tableView.clearMultiSelection()
             tableView.document = fresh
             saveDocumentState()
             updateStatus()
-            Toast.makeText(this, "Table reset", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "$floorName table reset", Toast.LENGTH_SHORT).show()
         }
         .setNegativeButton("Cancel", null)
     showPremiumDialog(builder, isDestructive = true)
 }
 
 internal fun MainActivity.showManageNamesDialog(isSalesman: Boolean) {
-    val list = if (isSalesman) tableView.document.salesmanNames else tableView.document.helperNames
+    val list = if (isSalesman) sharedSalesmanNames else sharedHelperNames
     val prefKey = if (isSalesman) MainActivity.KEY_SALESMAN_JSON else MainActivity.KEY_HELPER_JSON
     val title = if (isSalesman) "Salesman Names" else "Helper Names"
 
@@ -198,7 +341,7 @@ internal fun MainActivity.showManageNamesDialog(isSalesman: Boolean) {
 internal fun MainActivity.showNameSpinnerDialog(rowIdx: Int, colIdx: Int, mode: AssignmentMode) {
     val doc = tableView.document
     val cell = doc.rows.getOrNull(rowIdx)?.cells?.getOrNull(colIdx) ?: return
-    val masterList = if (mode == AssignmentMode.SALESMAN) doc.salesmanNames else doc.helperNames
+    val masterList = if (mode == AssignmentMode.SALESMAN) sharedSalesmanNames else sharedHelperNames
     val usedNames = doc.getUsedNamesInCheckedColumns(mode, excludeRow = rowIdx, excludeCol = colIdx)
 
     val availableNames = masterList.filter { it !in usedNames }
