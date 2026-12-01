@@ -27,9 +27,16 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var helperSwitch: SwitchMaterial
     internal lateinit var dockCard: MaterialCardView
     internal lateinit var eyeToggleBtn: ImageButton
+    internal lateinit var floorTabsContainer: LinearLayout
+    internal lateinit var floorTabsScroll: HorizontalScrollView
+
     internal val bottomButtons = mutableListOf<MaterialButton>()
     internal var suppressSwitchCallbacks = false
     internal var isBottomDockVisible = false
+
+    internal var workspace: MultiFloorWorkspace = MultiFloorWorkspace()
+    internal val sharedSalesmanNames: MutableList<String> = mutableListOf()
+    internal val sharedHelperNames: MutableList<String> = mutableListOf()
 
     internal val prefs by lazy {
         getSharedPreferences("table_creator_prefs", Context.MODE_PRIVATE)
@@ -39,6 +46,7 @@ class MainActivity : AppCompatActivity() {
         internal const val KEY_SALESMAN_JSON = "salesman_names_json"
         internal const val KEY_HELPER_JSON = "helper_names_json"
         internal const val KEY_TABLE_DOC_JSON = "table_document_json"
+        internal const val KEY_FLOORS_WORKSPACE_JSON = "multi_floor_workspace_json"
 
         internal const val BG_CANVAS = "#F1F5F9"
         internal const val SURFACE_WHITE = "#FFFFFF"
@@ -53,7 +61,6 @@ class MainActivity : AppCompatActivity() {
         internal const val TEAL_PDF = "#0F766E"
         internal const val DANGER_RED = "#DC2626"
 
-        // A4 Landscape dimensions in PostScript points (1 inch = 72 pt, 1 cm = 28.3465 pt)
         internal const val PT_PER_CM = 72f / 2.54f
         internal const val A4_LANDSCAPE_WIDTH_PT = 842
         internal const val A4_LANDSCAPE_HEIGHT_PT = 595
@@ -101,7 +108,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val appSubtitle = TextView(this).apply {
-            text = "Sheet & Roster Editor"
+            text = "Multi-Floor Roster & Sheet Studio"
             setTextColor(Color.parseColor(SLATE_MUTED))
             textSize = 11f
         }
@@ -109,7 +116,6 @@ class MainActivity : AppCompatActivity() {
         titleBlock.addView(appTitle)
         titleBlock.addView(appSubtitle)
 
-        // Eye Icon Button between Table Creator Title and Export PDF Button
         eyeToggleBtn = ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_view)
             contentDescription = "Toggle Bottom Tools"
@@ -160,7 +166,34 @@ class MainActivity : AppCompatActivity() {
         topCard.addView(topBar)
         root.addView(topCard)
 
-        // 2. Rounded Salesman & Helper Toggle Card
+        // 2. Floor Selector Strip Card (4th Floor + Add/Switch Floors)
+        val floorCard = MaterialCardView(this).apply {
+            setCardBackgroundColor(Color.parseColor(SURFACE_WHITE))
+            radius = dp(18f)
+            cardElevation = dp(1.5f)
+            strokeWidth = dpInt(1f)
+            strokeColor = Color.parseColor(BORDER_HAIRLINE)
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.setMargins(dpInt(12f), 0, dpInt(12f), dpInt(6f))
+            layoutParams = lp
+        }
+
+        floorTabsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        floorTabsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dpInt(10f), dpInt(7f), dpInt(10f), dpInt(7f))
+        }
+        floorTabsScroll.addView(floorTabsContainer)
+        floorCard.addView(floorTabsScroll)
+        root.addView(floorCard)
+
+        // 3. Rounded Salesman & Helper Toggle Card
         val toggleCard = MaterialCardView(this).apply {
             setCardBackgroundColor(Color.parseColor(SURFACE_WHITE))
             radius = dp(20f)
@@ -262,7 +295,7 @@ class MainActivity : AppCompatActivity() {
         toggleCard.addView(toggleBar)
         root.addView(toggleCard)
 
-        // 3. Rounded Status Pill Card
+        // 4. Rounded Status Pill Card
         val statusCard = MaterialCardView(this).apply {
             setCardBackgroundColor(Color.parseColor(INDIGO_SOFT))
             radius = dp(16f)
@@ -309,7 +342,7 @@ class MainActivity : AppCompatActivity() {
         statusCard.addView(statusRow)
         root.addView(statusCard)
 
-        // 4. Rounded Table Workspace Card
+        // 5. Rounded Table Workspace Card
         val canvasCard = MaterialCardView(this).apply {
             setCardBackgroundColor(Color.parseColor(SURFACE_WHITE))
             radius = dp(24f)
@@ -354,13 +387,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         loadSavedStateIntoDocument()
+        rebuildFloorTabs()
 
         horizontalScroll.addView(tableView)
         verticalScroll.addView(horizontalScroll)
         canvasCard.addView(verticalScroll)
         root.addView(canvasCard)
 
-        // 5. Rounded Floating Bottom Action Dock (toggled by Eye button)
+        // 6. Rounded Floating Bottom Action Dock (toggled by Eye button)
         dockCard = MaterialCardView(this).apply {
             setCardBackgroundColor(Color.parseColor(SURFACE_WHITE))
             radius = dp(24f)
@@ -460,6 +494,86 @@ class MainActivity : AppCompatActivity() {
         updateBottomDockVisibility()
     }
 
+    internal fun rebuildFloorTabs() {
+        floorTabsContainer.removeAllViews()
+
+        for (i in workspace.floors.indices) {
+            val floor = workspace.floors[i]
+            val isSelected = i == workspace.activeFloorIndex
+
+            val pill = TextView(this).apply {
+                text = floor.floorName
+                textSize = 12.5f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                setTextColor(Color.parseColor(if (isSelected) SURFACE_WHITE else SLATE_INK))
+                background = roundedBackground(
+                    fillHex = if (isSelected) INDIGO_ACCENT else SURFACE_PILL,
+                    strokeHex = if (isSelected) INDIGO_ACCENT else BORDER_HAIRLINE,
+                    radiusDp = 14f,
+                    strokeDp = 1f
+                )
+                setPadding(dpInt(14f), dpInt(7f), dpInt(14f), dpInt(7f))
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                lp.setMargins(0, 0, dpInt(6f), 0)
+                layoutParams = lp
+
+                setOnClickListener {
+                    switchToFloor(i)
+                }
+                setOnLongClickListener {
+                    showFloorOptionsDialog(i)
+                    true
+                }
+            }
+            floorTabsContainer.addView(pill)
+        }
+
+        // "+ Add Floor" Pill Button
+        val addFloorPill = TextView(this).apply {
+            text = "+ Add Floor"
+            textSize = 12f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            setTextColor(Color.parseColor(TEAL_PDF))
+            background = roundedBackground(
+                fillHex = "#F0FDFA",
+                strokeHex = "#99F6E4",
+                radiusDp = 14f,
+                strokeDp = 1.2f
+            )
+            setPadding(dpInt(13f), dpInt(7f), dpInt(13f), dpInt(7f))
+            setOnClickListener {
+                showAddFloorDialog()
+            }
+        }
+        floorTabsContainer.addView(addFloorPill)
+    }
+
+    internal fun switchToFloor(index: Int) {
+        if (index !in workspace.floors.indices) return
+        saveDocumentState()
+        workspace.activeFloorIndex = index
+        val targetFloor = workspace.activeFloor
+        syncSharedNamesToDocument(targetFloor.document)
+        targetFloor.document.autoFillSerialNumbers()
+        tableView.clearMultiSelection()
+        tableView.selectedRow = 0
+        tableView.selectedCol = 1.coerceIn(0, targetFloor.document.columns.lastIndex)
+        tableView.document = targetFloor.document
+        rebuildFloorTabs()
+        saveDocumentState()
+        updateStatus()
+    }
+
+    internal fun syncSharedNamesToDocument(doc: TableDocument) {
+        doc.salesmanNames.clear()
+        doc.salesmanNames.addAll(sharedSalesmanNames)
+        doc.helperNames.clear()
+        doc.helperNames.addAll(sharedHelperNames)
+    }
+
     internal fun updateBottomDockVisibility() {
         dockCard.visibility = if (isBottomDockVisible) View.VISIBLE else View.GONE
         eyeToggleBtn.background = GradientDrawable().apply {
@@ -479,27 +593,55 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun saveDocumentState() {
-        prefs.edit().putString(KEY_TABLE_DOC_JSON, tableView.document.toJsonString()).apply()
+        if (workspace.floors.isNotEmpty()) {
+            val active = workspace.activeFloor
+            active.document = tableView.document
+            syncSharedNamesToDocument(active.document)
+        }
+        prefs.edit()
+            .putString(KEY_FLOORS_WORKSPACE_JSON, workspace.toJsonString())
+            .putString(KEY_TABLE_DOC_JSON, tableView.document.toJsonString())
+            .apply()
     }
 
     private fun loadSavedStateIntoDocument() {
-        val savedDocJson = prefs.getString(KEY_TABLE_DOC_JSON, null)
-        if (savedDocJson != null) {
-            TableDocument.fromJsonString(savedDocJson)?.let { restored ->
-                tableView.document = restored
+        readNamesFromPrefs(KEY_SALESMAN_JSON)?.let {
+            sharedSalesmanNames.clear()
+            sharedSalesmanNames.addAll(it)
+        }
+        readNamesFromPrefs(KEY_HELPER_JSON)?.let {
+            sharedHelperNames.clear()
+            sharedHelperNames.addAll(it)
+        }
+
+        val savedWorkspaceJson = prefs.getString(KEY_FLOORS_WORKSPACE_JSON, null)
+        val restoredWorkspace = savedWorkspaceJson?.let { MultiFloorWorkspace.fromJsonString(it) }
+
+        if (restoredWorkspace != null && restoredWorkspace.floors.isNotEmpty()) {
+            workspace = restoredWorkspace
+        } else {
+            // Migrate existing single-table data into "4th Floor"
+            val legacyDoc = prefs.getString(KEY_TABLE_DOC_JSON, null)
+                ?.let { TableDocument.fromJsonString(it) }
+                ?: TableDocument.createSampleLikeImage()
+
+            if (sharedSalesmanNames.isEmpty() && legacyDoc.salesmanNames.isNotEmpty()) {
+                sharedSalesmanNames.addAll(legacyDoc.salesmanNames)
             }
+            if (sharedHelperNames.isEmpty() && legacyDoc.helperNames.isNotEmpty()) {
+                sharedHelperNames.addAll(legacyDoc.helperNames)
+            }
+
+            workspace = MultiFloorWorkspace(
+                floors = mutableListOf(FloorSheet(floorName = "4th Floor", document = legacyDoc)),
+                activeFloorIndex = 0
+            )
         }
 
-        readNamesFromPrefs(KEY_SALESMAN_JSON)?.let { savedSalesmen ->
-            tableView.document.salesmanNames.clear()
-            tableView.document.salesmanNames.addAll(savedSalesmen)
-        }
-        readNamesFromPrefs(KEY_HELPER_JSON)?.let { savedHelpers ->
-            tableView.document.helperNames.clear()
-            tableView.document.helperNames.addAll(savedHelpers)
-        }
-
-        tableView.document.autoFillSerialNumbers()
+        val currentDoc = workspace.activeFloor.document
+        syncSharedNamesToDocument(currentDoc)
+        currentDoc.autoFillSerialNumbers()
+        tableView.document = currentDoc
         saveDocumentState()
     }
 
@@ -521,11 +663,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun saveNamesToPrefs(key: String, names: List<String>) {
+        if (key == KEY_SALESMAN_JSON) {
+            sharedSalesmanNames.clear()
+            sharedSalesmanNames.addAll(names)
+        } else if (key == KEY_HELPER_JSON) {
+            sharedHelperNames.clear()
+            sharedHelperNames.addAll(names)
+        }
         val array = JSONArray()
         for (name in names) {
             array.put(name)
         }
         prefs.edit().putString(key, array.toString()).apply()
+        syncSharedNamesToDocument(tableView.document)
         saveDocumentState()
     }
 
@@ -533,7 +683,8 @@ class MainActivity : AppCompatActivity() {
         val popup = PopupMenu(this, anchor)
         popup.menu.add(0, 1, 0, "Add Salesman Names")
         popup.menu.add(0, 2, 1, "Add Helper Names")
-        popup.menu.add(0, 3, 2, "Reset Table")
+        popup.menu.add(0, 3, 2, "Add / Manage Floors")
+        popup.menu.add(0, 4, 3, "Reset Current Floor Table")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> {
@@ -545,6 +696,10 @@ class MainActivity : AppCompatActivity() {
                     true
                 }
                 3 -> {
+                    showAddFloorDialog()
+                    true
+                }
+                4 -> {
                     confirmResetTable()
                     true
                 }
@@ -568,25 +723,26 @@ class MainActivity : AppCompatActivity() {
         val c = tableView.selectedCol
         val colW = doc.columns.getOrNull(c)?.widthCm ?: 0f
         val rowH = doc.rows.getOrNull(r)?.heightCm ?: 0f
+        val floorTitle = workspace.activeFloor.floorName
 
         clearSelectionBtn.visibility = if (tableView.isMultiSelectMode) View.VISIBLE else View.GONE
 
         statusText.text = when {
             tableView.assignmentMode == AssignmentMode.SALESMAN -> {
                 val checked = if (doc.isColumnChecked(c, AssignmentMode.SALESMAN)) "CHECKED" else "UNCHECKED"
-                "Salesman mode • Col ${c + 1} is $checked • Tap checked cell to assign"
+                "$floorTitle • Salesman mode • Col ${c + 1} is $checked"
             }
             tableView.assignmentMode == AssignmentMode.HELPER -> {
                 val checked = if (doc.isColumnChecked(c, AssignmentMode.HELPER)) "CHECKED" else "UNCHECKED"
-                "Helper mode • Col ${c + 1} is $checked • Tap checked cell to assign"
+                "$floorTitle • Helper mode • Col ${c + 1} is $checked"
             }
             tableView.isMultiSelectMode -> {
-                "${tableView.multiSelectedCells.size} cells selected • Tap more cells or Bold Toggle"
+                "$floorTitle • ${tableView.multiSelectedCells.size} cells selected • Tap Bold Toggle"
             }
             else -> String.format(
                 Locale.US,
-                "Row %d, Col %d  •  W: %.2f cm  •  H: %.2f cm  (Long-press cell to multi-select)",
-                r + 1, c + 1, colW, rowH
+                "%s  •  R%d:C%d  •  W:%.2fcm  •  H:%.2fcm",
+                floorTitle, r + 1, c + 1, colW, rowH
             )
         }
     }
