@@ -134,7 +134,7 @@ internal fun MainActivity.showAddFloorDialog() {
 
     val builder = MaterialAlertDialogBuilder(this)
         .setTitle("Add New Floor Table")
-        .setMessage("Create a separate table sheet for another floor.")
+        .setMessage("Create a separate table sheet with its own Salesman & Helper lists.")
         .setView(container)
         .setPositiveButton("Create Floor") { _, _ ->
             val newFloorName = floorInput.text.toString().trim()
@@ -149,11 +149,13 @@ internal fun MainActivity.showAddFloorDialog() {
 
             saveDocumentState()
             val newDoc = if (copyLayoutCheck.isChecked) {
-                tableView.document.deepCopy(clearCellValues = true)
+                tableView.document.deepCopy(clearCellValues = true).apply {
+                    salesmanNames.clear()
+                    helperNames.clear()
+                }
             } else {
                 TableDocument.createSampleLikeImage()
             }
-            syncSharedNamesToDocument(newDoc)
 
             workspace.floors.add(FloorSheet(floorName = newFloorName, document = newDoc))
             switchToFloor(workspace.floors.lastIndex)
@@ -225,10 +227,14 @@ internal fun MainActivity.confirmResetTable() {
     val floorName = workspace.activeFloor.floorName
     val builder = MaterialAlertDialogBuilder(this)
         .setTitle("Reset $floorName Table?")
-        .setMessage("This resets $floorName's table layout and cell entries while keeping your saved Salesman and Helper lists and other floors.")
+        .setMessage("This resets $floorName's table layout and cell entries while keeping $floorName's Salesman and Helper lists and all other floors.")
         .setPositiveButton("Reset") { _, _ ->
-            val fresh = TableDocument.createSampleLikeImage()
-            syncSharedNamesToDocument(fresh)
+            val savedFloorSalesmen = ArrayList(tableView.document.salesmanNames)
+            val savedFloorHelpers = ArrayList(tableView.document.helperNames)
+            val fresh = TableDocument.createSampleLikeImage().apply {
+                salesmanNames.addAll(savedFloorSalesmen)
+                helperNames.addAll(savedFloorHelpers)
+            }
             workspace.activeFloor.document = fresh
             tableView.clearMultiSelection()
             tableView.document = fresh
@@ -241,9 +247,9 @@ internal fun MainActivity.confirmResetTable() {
 }
 
 internal fun MainActivity.showManageNamesDialog(isSalesman: Boolean) {
-    val list = if (isSalesman) sharedSalesmanNames else sharedHelperNames
-    val prefKey = if (isSalesman) MainActivity.KEY_SALESMAN_JSON else MainActivity.KEY_HELPER_JSON
-    val title = if (isSalesman) "Salesman Names" else "Helper Names"
+    val floorName = workspace.activeFloor.floorName
+    val list = if (isSalesman) tableView.document.salesmanNames else tableView.document.helperNames
+    val title = if (isSalesman) "$floorName • Salesman Names" else "$floorName • Helper Names"
 
     val container = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -256,7 +262,7 @@ internal fun MainActivity.showManageNamesDialog(isSalesman: Boolean) {
     }
 
     val nameInput = EditText(this).apply {
-        stylePremiumInput(this, if (isSalesman) "Enter salesman name" else "Enter helper name")
+        stylePremiumInput(this, if (isSalesman) "Enter $floorName salesman" else "Enter $floorName helper")
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
     }
 
@@ -313,18 +319,18 @@ internal fun MainActivity.showManageNamesDialog(isSalesman: Boolean) {
             return@setOnClickListener
         }
         if (list.any { it.equals(newName, ignoreCase = true) }) {
-            Toast.makeText(this, "Name already exists in list", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Name already exists in $floorName list", Toast.LENGTH_SHORT).show()
             return@setOnClickListener
         }
         list.add(newName)
-        saveNamesToPrefs(prefKey, list)
+        saveDocumentState()
         adapter.notifyDataSetChanged()
         nameInput.setText("")
     }
 
     listView.setOnItemLongClickListener { _, _, position, _ ->
         val removed = list.removeAt(position)
-        saveNamesToPrefs(prefKey, list)
+        saveDocumentState()
         adapter.notifyDataSetChanged()
         Toast.makeText(this, "Removed: $removed", Toast.LENGTH_SHORT).show()
         true
@@ -332,7 +338,7 @@ internal fun MainActivity.showManageNamesDialog(isSalesman: Boolean) {
 
     val builder = MaterialAlertDialogBuilder(this)
         .setTitle(title)
-        .setMessage("Tap Add to append a name. Long-press any row to delete.")
+        .setMessage("Saved only for $floorName. Tap Add to append, long-press to delete.")
         .setView(container)
         .setPositiveButton("Done", null)
     showPremiumDialog(builder)
@@ -340,8 +346,9 @@ internal fun MainActivity.showManageNamesDialog(isSalesman: Boolean) {
 
 internal fun MainActivity.showNameSpinnerDialog(rowIdx: Int, colIdx: Int, mode: AssignmentMode) {
     val doc = tableView.document
+    val floorName = workspace.activeFloor.floorName
     val cell = doc.rows.getOrNull(rowIdx)?.cells?.getOrNull(colIdx) ?: return
-    val masterList = if (mode == AssignmentMode.SALESMAN) sharedSalesmanNames else sharedHelperNames
+    val masterList = if (mode == AssignmentMode.SALESMAN) doc.salesmanNames else doc.helperNames
     val usedNames = doc.getUsedNamesInCheckedColumns(mode, excludeRow = rowIdx, excludeCol = colIdx)
 
     val availableNames = masterList.filter { it !in usedNames }
@@ -358,7 +365,7 @@ internal fun MainActivity.showNameSpinnerDialog(rowIdx: Int, colIdx: Int, mode: 
     }
 
     val infoLabel = TextView(this).apply {
-        text = "Available names (${availableNames.size}) • Duplicates hidden"
+        text = "$floorName • ${availableNames.size} available (duplicates hidden)"
         textSize = 12f
         setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
         setPadding(0, 0, 0, dpInt(12f))
