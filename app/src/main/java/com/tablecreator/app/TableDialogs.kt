@@ -149,16 +149,15 @@ internal fun MainActivity.showAddFloorDialog() {
 
             saveDocumentState()
             val newDoc = if (copyLayoutCheck.isChecked) {
-                tableView.document.deepCopy(clearCellValues = true).apply {
-                    salesmanNames.clear()
-                    helperNames.clear()
-                }
+                tableView.document.deepCopy(clearCellValues = true)
             } else {
                 TableDocument.createSampleLikeImage()
             }
+            newDoc.salesmanNames.clear()
+            newDoc.helperNames.clear()
 
             workspace.floors.add(FloorSheet(floorName = newFloorName, document = newDoc))
-            switchToFloor(workspace.floors.lastIndex)
+            switchToFloor(workspace.floors.lastIndex, saveCurrentBeforeSwitch = true)
             Toast.makeText(this, "Added & opened $newFloorName", Toast.LENGTH_SHORT).show()
         }
         .setNegativeButton("Cancel", null)
@@ -208,16 +207,31 @@ internal fun MainActivity.showFloorOptionsDialog(floorIndex: Int) {
 }
 
 private fun MainActivity.confirmDeleteFloor(floorIndex: Int) {
-    val floor = workspace.floors.getOrNull(floorIndex) ?: return
+    val floorToDelete = workspace.floors.getOrNull(floorIndex) ?: return
+    val deletedName = floorToDelete.floorName
     val builder = MaterialAlertDialogBuilder(this)
-        .setTitle("Delete \"${floor.floorName}\"?")
-        .setMessage("This will permanently remove \"${floor.floorName}\" and its entire table.")
+        .setTitle("Delete \"$deletedName\"?")
+        .setMessage("This will permanently remove \"$deletedName\" and its entire table without affecting other floors.")
         .setPositiveButton("Delete") { _, _ ->
+            // Persist current active floor's latest state BEFORE removing the deleted floor
+            if (workspace.activeFloorIndex in workspace.floors.indices) {
+                workspace.activeFloor.document = tableView.document
+            }
+            val currentFloorId = workspace.floors.getOrNull(workspace.activeFloorIndex)?.id
+
             workspace.floors.removeAt(floorIndex)
-            val nextIdx = (floorIndex - 1).coerceIn(0, workspace.floors.lastIndex)
-            workspace.activeFloorIndex = nextIdx
-            switchToFloor(nextIdx)
-            Toast.makeText(this, "Deleted ${floor.floorName}", Toast.LENGTH_SHORT).show()
+
+            val targetIndex = if (currentFloorId != null && currentFloorId != floorToDelete.id) {
+                workspace.floors.indexOfFirst { it.id == currentFloorId }
+                    .takeIf { it >= 0 }
+                    ?: (floorIndex - 1).coerceIn(0, workspace.floors.lastIndex)
+            } else {
+                (floorIndex - 1).coerceIn(0, workspace.floors.lastIndex)
+            }
+
+            // Pass saveCurrentBeforeSwitch = false so we NEVER overwrite the surviving floor with the deleted table
+            switchToFloor(targetIndex, saveCurrentBeforeSwitch = false)
+            Toast.makeText(this, "Deleted $deletedName", Toast.LENGTH_SHORT).show()
         }
         .setNegativeButton("Cancel", null)
     showPremiumDialog(builder, isDestructive = true)
@@ -246,23 +260,89 @@ internal fun MainActivity.confirmResetTable() {
     showPremiumDialog(builder, isDestructive = true)
 }
 
-internal fun MainActivity.showManageNamesDialog(isSalesman: Boolean) {
-    val floorName = workspace.activeFloor.floorName
-    val list = if (isSalesman) tableView.document.salesmanNames else tableView.document.helperNames
-    val title = if (isSalesman) "$floorName • Salesman Names" else "$floorName • Helper Names"
+internal fun MainActivity.showUnifiedAddNamesDialog() {
+    saveDocumentState()
+
+    var selectedFloorIdx = workspace.activeFloorIndex.coerceIn(0, workspace.floors.lastIndex)
+    var isSalesmanSelected = true
+
+    val displayedNames = mutableListOf<String>()
+    val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, displayedNames)
 
     val container = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dpInt(22f), dpInt(12f), dpInt(22f), dpInt(8f))
+        setPadding(dpInt(20f), dpInt(10f), dpInt(20f), dpInt(8f))
     }
 
+    // 1. Role Pill Selector ("Salesman" / "Helper")
+    val roleLabel = TextView(this).apply {
+        text = "Select Role:"
+        textSize = 11.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
+        setPadding(0, 0, 0, dpInt(6f))
+    }
+
+    val roleRow = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+    }
+
+    val salesmanPill = TextView(this).apply {
+        text = "Salesman"
+        textSize = 12.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setPadding(dpInt(16f), dpInt(8f), dpInt(16f), dpInt(8f))
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        lp.setMargins(0, 0, dpInt(6f), 0)
+        layoutParams = lp
+    }
+
+    val helperPill = TextView(this).apply {
+        text = "Helper"
+        textSize = 12.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setPadding(dpInt(16f), dpInt(8f), dpInt(16f), dpInt(8f))
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        lp.setMargins(dpInt(6f), 0, 0, 0)
+        layoutParams = lp
+    }
+
+    roleRow.addView(salesmanPill)
+    roleRow.addView(helperPill)
+
+    // 2. Floor Pill Selector ("4th Floor", "3rd Floor", etc.)
+    val floorLabel = TextView(this).apply {
+        text = "Select Floor:"
+        textSize = 11.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
+        setPadding(0, dpInt(12f), 0, dpInt(6f))
+    }
+
+    val floorScroll = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+    }
+    val floorRow = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+    }
+    floorScroll.addView(floorRow)
+
+    // 3. Name Input Box + Add Button
     val inputRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, dpInt(12f), 0, 0)
+        layoutParams = lp
     }
 
     val nameInput = EditText(this).apply {
-        stylePremiumInput(this, if (isSalesman) "Enter $floorName salesman" else "Enter $floorName helper")
+        stylePremiumInput(this, "Enter name")
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
     }
 
@@ -283,7 +363,14 @@ internal fun MainActivity.showManageNamesDialog(isSalesman: Boolean) {
 
     inputRow.addView(nameInput)
     inputRow.addView(addBtn)
-    container.addView(inputRow)
+
+    // 4. Isolated List Header + ListView for Selected Floor & Role ONLY
+    val listHeaderLabel = TextView(this).apply {
+        textSize = 11.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setTextColor(Color.parseColor(MainActivity.INDIGO_ACCENT))
+        setPadding(0, dpInt(12f), 0, dpInt(6f))
+    }
 
     val listCard = MaterialCardView(this).apply {
         setCardBackgroundColor(Color.parseColor(MainActivity.SURFACE_TINT))
@@ -291,12 +378,10 @@ internal fun MainActivity.showManageNamesDialog(isSalesman: Boolean) {
         cardElevation = 0f
         strokeWidth = dpInt(1f)
         strokeColor = Color.parseColor(MainActivity.BORDER_HAIRLINE)
-        val lp = LinearLayout.LayoutParams(
+        layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            dpInt(230f)
+            dpInt(210f)
         )
-        lp.setMargins(0, dpInt(14f), 0, 0)
-        layoutParams = lp
     }
 
     val listView = ListView(this).apply {
@@ -305,12 +390,84 @@ internal fun MainActivity.showManageNamesDialog(isSalesman: Boolean) {
             setSize(0, dpInt(1f))
         }
         dividerHeight = dpInt(1f)
+        this.adapter = adapter
+    }
+    listCard.addView(listView)
+
+    fun refreshSelectionUi() {
+        // Style Role Pills
+        salesmanPill.setTextColor(Color.parseColor(if (isSalesmanSelected) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
+        salesmanPill.background = roundedBackground(
+            fillHex = if (isSalesmanSelected) MainActivity.INDIGO_ACCENT else MainActivity.SURFACE_PILL,
+            strokeHex = if (isSalesmanSelected) MainActivity.INDIGO_ACCENT else MainActivity.BORDER_HAIRLINE,
+            radiusDp = 14f,
+            strokeDp = 1f
+        )
+
+        helperPill.setTextColor(Color.parseColor(if (!isSalesmanSelected) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
+        helperPill.background = roundedBackground(
+            fillHex = if (!isSalesmanSelected) MainActivity.TEAL_PDF else MainActivity.SURFACE_PILL,
+            strokeHex = if (!isSalesmanSelected) MainActivity.TEAL_PDF else MainActivity.BORDER_HAIRLINE,
+            radiusDp = 14f,
+            strokeDp = 1f
+        )
+
+        // Rebuild Floor Pills
+        floorRow.removeAllViews()
+        for (i in workspace.floors.indices) {
+            val floor = workspace.floors[i]
+            val active = i == selectedFloorIdx
+            val chip = TextView(this).apply {
+                text = floor.floorName
+                textSize = 12f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                setTextColor(Color.parseColor(if (active) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
+                background = roundedBackground(
+                    fillHex = if (active) MainActivity.INDIGO_ACCENT else MainActivity.SURFACE_PILL,
+                    strokeHex = if (active) MainActivity.INDIGO_ACCENT else MainActivity.BORDER_HAIRLINE,
+                    radiusDp = 13f,
+                    strokeDp = 1f
+                )
+                setPadding(dpInt(13f), dpInt(7f), dpInt(13f), dpInt(7f))
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                lp.setMargins(0, 0, dpInt(6f), 0)
+                layoutParams = lp
+                setOnClickListener {
+                    selectedFloorIdx = i
+                    refreshSelectionUi()
+                }
+            }
+            floorRow.addView(chip)
+        }
+
+        // Load ONLY the selected Floor + Role list (never other floors)
+        val targetFloor = workspace.floors.getOrNull(selectedFloorIdx) ?: return
+        val sourceList = if (isSalesmanSelected) {
+            targetFloor.document.salesmanNames
+        } else {
+            targetFloor.document.helperNames
+        }
+        val roleText = if (isSalesmanSelected) "Salesman" else "Helper"
+        nameInput.hint = "Enter $roleText for ${targetFloor.floorName}"
+        listHeaderLabel.text = "${targetFloor.floorName} • $roleText List (${sourceList.size}) • Long-press to edit/move"
+
+        displayedNames.clear()
+        displayedNames.addAll(sourceList)
+        adapter.notifyDataSetChanged()
     }
 
-    val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, list)
-    listView.adapter = adapter
-    listCard.addView(listView)
-    container.addView(listCard)
+    salesmanPill.setOnClickListener {
+        isSalesmanSelected = true
+        refreshSelectionUi()
+    }
+
+    helperPill.setOnClickListener {
+        isSalesmanSelected = false
+        refreshSelectionUi()
+    }
 
     addBtn.setOnClickListener {
         val newName = nameInput.text.toString().trim()
@@ -318,30 +475,269 @@ internal fun MainActivity.showManageNamesDialog(isSalesman: Boolean) {
             Toast.makeText(this, "Please enter a name", Toast.LENGTH_SHORT).show()
             return@setOnClickListener
         }
-        if (list.any { it.equals(newName, ignoreCase = true) }) {
-            Toast.makeText(this, "Name already exists in $floorName list", Toast.LENGTH_SHORT).show()
+        val targetFloor = workspace.floors.getOrNull(selectedFloorIdx) ?: return@setOnClickListener
+        val targetList = if (isSalesmanSelected) {
+            targetFloor.document.salesmanNames
+        } else {
+            targetFloor.document.helperNames
+        }
+        if (targetList.any { it.equals(newName, ignoreCase = true) }) {
+            Toast.makeText(this, "Already exists in ${targetFloor.floorName}", Toast.LENGTH_SHORT).show()
             return@setOnClickListener
         }
-        list.add(newName)
+        targetList.add(newName)
         saveDocumentState()
-        adapter.notifyDataSetChanged()
         nameInput.setText("")
+        refreshSelectionUi()
     }
 
     listView.setOnItemLongClickListener { _, _, position, _ ->
-        val removed = list.removeAt(position)
-        saveDocumentState()
-        adapter.notifyDataSetChanged()
-        Toast.makeText(this, "Removed: $removed", Toast.LENGTH_SHORT).show()
+        val existingName = displayedNames.getOrNull(position) ?: return@setOnItemLongClickListener true
+        showEditExistingNameDialog(
+            currentName = existingName,
+            currentFloorIdx = selectedFloorIdx,
+            currentIsSalesman = isSalesmanSelected,
+            onUpdated = {
+                refreshSelectionUi()
+            }
+        )
         true
     }
 
+    container.addView(roleLabel)
+    container.addView(roleRow)
+    container.addView(floorLabel)
+    container.addView(floorScroll)
+    container.addView(inputRow)
+    container.addView(listHeaderLabel)
+    container.addView(listCard)
+
+    refreshSelectionUi()
+
     val builder = MaterialAlertDialogBuilder(this)
-        .setTitle(title)
-        .setMessage("Saved only for $floorName. Tap Add to append, long-press to delete.")
+        .setTitle("Add & Manage Names")
         .setView(container)
-        .setPositiveButton("Done", null)
+        .setPositiveButton("Done") { _, _ ->
+            saveDocumentState()
+        }
     showPremiumDialog(builder)
+}
+
+internal fun MainActivity.showEditExistingNameDialog(
+    currentName: String,
+    currentFloorIdx: Int,
+    currentIsSalesman: Boolean,
+    onUpdated: () -> Unit
+) {
+    val currentFloor = workspace.floors.getOrNull(currentFloorIdx) ?: return
+    val currentRoleLabel = if (currentIsSalesman) "Salesman" else "Helper"
+
+    var editedFloorIdx = currentFloorIdx
+    var editedIsSalesman = currentIsSalesman
+
+    val container = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dpInt(22f), dpInt(12f), dpInt(22f), dpInt(8f))
+    }
+
+    val infoBadge = TextView(this).apply {
+        text = "Current: ${currentFloor.floorName} • $currentRoleLabel"
+        textSize = 12f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setTextColor(Color.parseColor("#1E3A8A"))
+        background = roundedBackground(MainActivity.INDIGO_SOFT, MainActivity.INDIGO_BORDER, radiusDp = 12f, strokeDp = 1f)
+        setPadding(dpInt(12f), dpInt(8f), dpInt(12f), dpInt(8f))
+    }
+
+    val nameLabel = TextView(this).apply {
+        text = "Edit Name:"
+        textSize = 11.5f
+        setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
+        setPadding(0, dpInt(12f), 0, dpInt(4f))
+    }
+
+    val editNameInput = EditText(this).apply {
+        stylePremiumInput(this, "Enter name")
+        setText(currentName)
+    }
+
+    val roleLabel = TextView(this).apply {
+        text = "Change Role:"
+        textSize = 11.5f
+        setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
+        setPadding(0, dpInt(12f), 0, dpInt(6f))
+    }
+
+    val roleRow = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+    }
+
+    val salesmanChip = TextView(this).apply {
+        text = "Salesman"
+        textSize = 12.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setPadding(dpInt(14f), dpInt(8f), dpInt(14f), dpInt(8f))
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        lp.setMargins(0, 0, dpInt(6f), 0)
+        layoutParams = lp
+    }
+
+    val helperChip = TextView(this).apply {
+        text = "Helper"
+        textSize = 12.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setPadding(dpInt(14f), dpInt(8f), dpInt(14f), dpInt(8f))
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        lp.setMargins(dpInt(6f), 0, 0, 0)
+        layoutParams = lp
+    }
+
+    roleRow.addView(salesmanChip)
+    roleRow.addView(helperChip)
+
+    val floorLabel = TextView(this).apply {
+        text = "Change Floor:"
+        textSize = 11.5f
+        setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
+        setPadding(0, dpInt(12f), 0, dpInt(6f))
+    }
+
+    val floorScroll = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+    }
+    val floorRow = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+    }
+    floorScroll.addView(floorRow)
+
+    fun refreshEditChips() {
+        salesmanChip.setTextColor(Color.parseColor(if (editedIsSalesman) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
+        salesmanChip.background = roundedBackground(
+            fillHex = if (editedIsSalesman) MainActivity.INDIGO_ACCENT else MainActivity.SURFACE_PILL,
+            strokeHex = if (editedIsSalesman) MainActivity.INDIGO_ACCENT else MainActivity.BORDER_HAIRLINE,
+            radiusDp = 14f,
+            strokeDp = 1f
+        )
+
+        helperChip.setTextColor(Color.parseColor(if (!editedIsSalesman) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
+        helperChip.background = roundedBackground(
+            fillHex = if (!editedIsSalesman) MainActivity.TEAL_PDF else MainActivity.SURFACE_PILL,
+            strokeHex = if (!editedIsSalesman) MainActivity.TEAL_PDF else MainActivity.BORDER_HAIRLINE,
+            radiusDp = 14f,
+            strokeDp = 1f
+        )
+
+        floorRow.removeAllViews()
+        for (i in workspace.floors.indices) {
+            val fl = workspace.floors[i]
+            val active = i == editedFloorIdx
+            val chip = TextView(this).apply {
+                text = fl.floorName
+                textSize = 12f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                setTextColor(Color.parseColor(if (active) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
+                background = roundedBackground(
+                    fillHex = if (active) MainActivity.INDIGO_ACCENT else MainActivity.SURFACE_PILL,
+                    strokeHex = if (active) MainActivity.INDIGO_ACCENT else MainActivity.BORDER_HAIRLINE,
+                    radiusDp = 13f,
+                    strokeDp = 1f
+                )
+                setPadding(dpInt(13f), dpInt(7f), dpInt(13f), dpInt(7f))
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                lp.setMargins(0, 0, dpInt(6f), 0)
+                layoutParams = lp
+                setOnClickListener {
+                    editedFloorIdx = i
+                    refreshEditChips()
+                }
+            }
+            floorRow.addView(chip)
+        }
+    }
+
+    salesmanChip.setOnClickListener {
+        editedIsSalesman = true
+        refreshEditChips()
+    }
+    helperChip.setOnClickListener {
+        editedIsSalesman = false
+        refreshEditChips()
+    }
+
+    container.addView(infoBadge)
+    container.addView(nameLabel)
+    container.addView(editNameInput)
+    container.addView(roleLabel)
+    container.addView(roleRow)
+    container.addView(floorLabel)
+    container.addView(floorScroll)
+
+    refreshEditChips()
+
+    val builder = MaterialAlertDialogBuilder(this)
+        .setTitle("Name Details & Edit")
+        .setView(container)
+        .setPositiveButton("Update") { _, _ ->
+            val updatedText = editNameInput.text.toString().trim()
+            if (updatedText.isEmpty()) {
+                Toast.makeText(this, "Name cannot be empty", Toast.LENGTH_SHORT).show()
+                return@setPositiveButton
+            }
+
+            val oldList = if (currentIsSalesman) {
+                currentFloor.document.salesmanNames
+            } else {
+                currentFloor.document.helperNames
+            }
+
+            val destinationFloor = workspace.floors.getOrNull(editedFloorIdx) ?: return@setPositiveButton
+            val destinationList = if (editedIsSalesman) {
+                destinationFloor.document.salesmanNames
+            } else {
+                destinationFloor.document.helperNames
+            }
+
+            // Remove from old list first
+            oldList.remove(currentName)
+
+            // Add to destination list without duplicates
+            if (destinationList.none { it.equals(updatedText, ignoreCase = true) }) {
+                destinationList.add(updatedText)
+            }
+
+            saveDocumentState()
+            onUpdated()
+            val destRole = if (editedIsSalesman) "Salesman" else "Helper"
+            Toast.makeText(
+                this,
+                "Updated: $updatedText → ${destinationFloor.floorName} ($destRole)",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        .setNegativeButton("Cancel", null)
+        .setNeutralButton("Delete") { _, _ ->
+            val oldList = if (currentIsSalesman) {
+                currentFloor.document.salesmanNames
+            } else {
+                currentFloor.document.helperNames
+            }
+            oldList.remove(currentName)
+            saveDocumentState()
+            onUpdated()
+            Toast.makeText(this, "Deleted \"$currentName\"", Toast.LENGTH_SHORT).show()
+        }
+
+    val dialog = showPremiumDialog(builder)
+    dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.apply {
+        setTextColor(Color.parseColor(MainActivity.DANGER_RED))
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        isAllCaps = false
+    }
 }
 
 internal fun MainActivity.showNameSpinnerDialog(rowIdx: Int, colIdx: Int, mode: AssignmentMode) {
