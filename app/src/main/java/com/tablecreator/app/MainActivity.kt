@@ -927,4 +927,35 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Cancel", null)
         showPremiumDialog(builder, isDestructive = true)
     }
+
+    private fun showTopOverflowMenu(anchor: View) {
+        val popup = PopupMenu(this, anchor)
+        popup.menu.add(0, 1, 0, "Add Names")
+        popup.menu.add(0, 2, 1, "Add / Manage Floors")
+        popup.menu.add(0, 3, 2, "Floor Notes")
+        popup.menu.add(0, 4, 3, "Reset Current Floor Table")
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> {
+                    showUnifiedAddNamesDialog()
+                    true
+                }
+                2 -> {
+                    showAddFloorDialog()
+                    true
+                }
+                3 -> {
+                    showFloorNotesDialog()
+                    true
+                }
+                4 -> {
+                    confirmResetTable()
+                    true
+                }
+                else -> false
+            }
+        }
+        popup.show()
+    }
+
 }
