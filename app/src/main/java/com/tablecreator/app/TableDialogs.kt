@@ -849,3 +849,169 @@ internal fun MainActivity.showNameSpinnerDialog(rowIdx: Int, colIdx: Int, mode: 
         .setNegativeButton("Cancel", null)
     showPremiumDialog(builder)
 }
+
+internal fun MainActivity.showFloorNotesDialog() {
+    saveDocumentState()
+
+    var selectedFloorIdx = workspace.activeFloorIndex.coerceIn(0, workspace.floors.lastIndex)
+
+    val container = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dpInt(20f), dpInt(10f), dpInt(20f), dpInt(8f))
+    }
+
+    // 1. Floor Pill Selector so you can view/edit notes for any floor
+    val floorLabel = TextView(this).apply {
+        text = "Select Floor Notes:"
+        textSize = 11.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
+        setPadding(0, 0, 0, dpInt(6f))
+    }
+
+    val floorScroll = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+    }
+    val floorRow = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+    }
+    floorScroll.addView(floorRow)
+
+    // 2. One-tap helper button to paste current floor's exact dimensions into notes
+    val insertSpecsBtn = MaterialButton(this).apply {
+        text = "+ Paste Current Col Widths & Row Heights"
+        textSize = 11.5f
+        isAllCaps = false
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setTextColor(Color.parseColor(MainActivity.TEAL_PDF))
+        backgroundTintList = ColorStateList.valueOf(Color.parseColor("#F0FDFA"))
+        strokeColor = ColorStateList.valueOf(Color.parseColor("#99F6E4"))
+        strokeWidth = dpInt(1f)
+        cornerRadius = dpInt(14f)
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, dpInt(10f), 0, dpInt(8f))
+        layoutParams = lp
+    }
+
+    // 3. Multi-line Notes Input Box (purely notes; never modifies table data)
+    val notesInput = EditText(this).apply {
+        stylePremiumInput(this, "Write row heights, column widths, or reminders here...")
+        minLines = 7
+        maxLines = 12
+        gravity = Gravity.TOP or Gravity.START
+        isSingleLine = false
+        inputType = InputType.TYPE_CLASS_TEXT or
+            InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+    }
+
+    val helperCaption = TextView(this).apply {
+        text = "Saved separately per floor • Notes never modify your table."
+        textSize = 11f
+        setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
+        setPadding(dpInt(4f), dpInt(6f), 0, 0)
+    }
+
+    fun saveDraftToSelectedFloor() {
+        workspace.floors.getOrNull(selectedFloorIdx)?.notes = notesInput.text.toString()
+        saveDocumentState()
+    }
+
+    fun refreshFloorNotesUi() {
+        floorRow.removeAllViews()
+        for (i in workspace.floors.indices) {
+            val fl = workspace.floors[i]
+            val active = i == selectedFloorIdx
+            val chip = TextView(this).apply {
+                text = fl.floorName
+                textSize = 12f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                setTextColor(Color.parseColor(if (active) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
+                background = roundedBackground(
+                    fillHex = if (active) MainActivity.INDIGO_ACCENT else MainActivity.SURFACE_PILL,
+                    strokeHex = if (active) MainActivity.INDIGO_ACCENT else MainActivity.BORDER_HAIRLINE,
+                    radiusDp = 13f,
+                    strokeDp = 1f
+                )
+                setPadding(dpInt(13f), dpInt(7f), dpInt(13f), dpInt(7f))
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                lp.setMargins(0, 0, dpInt(6f), 0)
+                layoutParams = lp
+                setOnClickListener {
+                    saveDraftToSelectedFloor()
+                    selectedFloorIdx = i
+                    refreshFloorNotesUi()
+                }
+            }
+            floorRow.addView(chip)
+        }
+
+        val targetFloor = workspace.floors.getOrNull(selectedFloorIdx) ?: return
+        notesInput.hint = "Write notes for ${targetFloor.floorName} (e.g. Col widths, Row heights)..."
+        notesInput.setText(targetFloor.notes)
+        notesInput.setSelection(notesInput.text.length)
+    }
+
+    insertSpecsBtn.setOnClickListener {
+        val targetFloor = workspace.floors.getOrNull(selectedFloorIdx) ?: return@setOnClickListener
+        val doc = targetFloor.document
+        val totalHeightCm = doc.rows.sumOf { it.heightCm.toDouble() }.toFloat()
+
+        val sb = StringBuilder()
+        sb.appendLine("--- ${targetFloor.floorName} Specs ---")
+        sb.appendLine("Columns: ${doc.columns.size} | Total Rows: ${doc.rows.size}")
+        doc.columns.forEachIndexed { idx, col ->
+            val colRows = doc.getRowCountForColumn(idx)
+            val effRowH = if (doc.useCustomColumnRows) {
+                totalHeightCm / colRows.coerceAtLeast(1)
+            } else {
+                doc.rows.firstOrNull()?.heightCm ?: 0.68f
+            }
+            sb.appendLine(
+                String.format(
+                    Locale.US,
+                    "C%d (%s): W=%.2fcm, %d rows (H=%.2fcm)",
+                    idx + 1,
+                    col.headerText.ifBlank { "-" },
+                    col.widthCm,
+                    colRows,
+                    effRowH
+                )
+            )
+        }
+
+        val existing = notesInput.text.toString().trimEnd()
+        val combined = if (existing.isEmpty()) sb.toString().trimEnd() else "$existing\n\n${sb.toString().trimEnd()}"
+        notesInput.setText(combined)
+        notesInput.setSelection(notesInput.text.length)
+        saveDraftToSelectedFloor()
+    }
+
+    container.addView(floorLabel)
+    container.addView(floorScroll)
+    container.addView(insertSpecsBtn)
+    container.addView(notesInput)
+    container.addView(helperCaption)
+
+    refreshFloorNotesUi()
+
+    val builder = MaterialAlertDialogBuilder(this)
+        .setTitle("Floor Notes")
+        .setView(container)
+        .setPositiveButton("Save Notes") { _, _ ->
+            saveDraftToSelectedFloor()
+            val name = workspace.floors.getOrNull(selectedFloorIdx)?.floorName ?: "Floor"
+            Toast.makeText(this, "Saved notes for $name", Toast.LENGTH_SHORT).show()
+        }
+        .setNegativeButton("Close") { _, _ ->
+            saveDraftToSelectedFloor()
+        }
+    showPremiumDialog(builder)
+}
+
