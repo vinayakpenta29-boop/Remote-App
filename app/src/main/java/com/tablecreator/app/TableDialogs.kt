@@ -134,7 +134,7 @@ internal fun MainActivity.showAddFloorDialog() {
 
     val builder = MaterialAlertDialogBuilder(this)
         .setTitle("Add New Floor Table")
-        .setMessage("Create a separate table sheet with its own Salesman & Helper lists.")
+        .setMessage("Create a separate table sheet with its own Salesman, Semi Salesman & Helper lists.")
         .setView(container)
         .setPositiveButton("Create Floor") { _, _ ->
             val newFloorName = floorInput.text.toString().trim()
@@ -154,6 +154,7 @@ internal fun MainActivity.showAddFloorDialog() {
                 TableDocument.createSampleLikeImage()
             }
             newDoc.salesmanNames.clear()
+            newDoc.semiSalesmanNames.clear()
             newDoc.helperNames.clear()
 
             workspace.floors.add(FloorSheet(floorName = newFloorName, document = newDoc))
@@ -213,7 +214,6 @@ private fun MainActivity.confirmDeleteFloor(floorIndex: Int) {
         .setTitle("Delete \"$deletedName\"?")
         .setMessage("This will permanently remove \"$deletedName\" and its entire table without affecting other floors.")
         .setPositiveButton("Delete") { _, _ ->
-            // Persist current active floor's latest state BEFORE removing the deleted floor
             if (workspace.activeFloorIndex in workspace.floors.indices) {
                 workspace.activeFloor.document = tableView.document
             }
@@ -229,7 +229,6 @@ private fun MainActivity.confirmDeleteFloor(floorIndex: Int) {
                 (floorIndex - 1).coerceIn(0, workspace.floors.lastIndex)
             }
 
-            // Pass saveCurrentBeforeSwitch = false so we NEVER overwrite the surviving floor with the deleted table
             switchToFloor(targetIndex, saveCurrentBeforeSwitch = false)
             Toast.makeText(this, "Deleted $deletedName", Toast.LENGTH_SHORT).show()
         }
@@ -241,12 +240,14 @@ internal fun MainActivity.confirmResetTable() {
     val floorName = workspace.activeFloor.floorName
     val builder = MaterialAlertDialogBuilder(this)
         .setTitle("Reset $floorName Table?")
-        .setMessage("This resets $floorName's table layout and cell entries while keeping $floorName's Salesman and Helper lists and all other floors.")
+        .setMessage("This resets $floorName's table layout and cell entries while keeping $floorName's Salesman, Semi Salesman, and Helper lists.")
         .setPositiveButton("Reset") { _, _ ->
             val savedFloorSalesmen = ArrayList(tableView.document.salesmanNames)
+            val savedFloorSemiSalesmen = ArrayList(tableView.document.semiSalesmanNames)
             val savedFloorHelpers = ArrayList(tableView.document.helperNames)
             val fresh = TableDocument.createSampleLikeImage().apply {
                 salesmanNames.addAll(savedFloorSalesmen)
+                semiSalesmanNames.addAll(savedFloorSemiSalesmen)
                 helperNames.addAll(savedFloorHelpers)
             }
             workspace.activeFloor.document = fresh
@@ -260,11 +261,25 @@ internal fun MainActivity.confirmResetTable() {
     showPremiumDialog(builder, isDestructive = true)
 }
 
+private fun roleDisplayName(role: AssignmentMode): String = when (role) {
+    AssignmentMode.SALESMAN -> "Salesman"
+    AssignmentMode.SEMI_SALESMAN -> "Semi Salesman"
+    AssignmentMode.HELPER -> "Helper"
+    AssignmentMode.NONE -> "Salesman"
+}
+
+private fun TableDocument.getNameListForRole(role: AssignmentMode): MutableList<String> = when (role) {
+    AssignmentMode.SALESMAN -> salesmanNames
+    AssignmentMode.SEMI_SALESMAN -> semiSalesmanNames
+    AssignmentMode.HELPER -> helperNames
+    AssignmentMode.NONE -> salesmanNames
+}
+
 internal fun MainActivity.showUnifiedAddNamesDialog() {
     saveDocumentState()
 
     var selectedFloorIdx = workspace.activeFloorIndex.coerceIn(0, workspace.floors.lastIndex)
-    var isSalesmanSelected = true
+    var selectedRole = AssignmentMode.SALESMAN
 
     val displayedNames = mutableListOf<String>()
     val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, displayedNames)
@@ -274,7 +289,7 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
         setPadding(dpInt(20f), dpInt(10f), dpInt(20f), dpInt(8f))
     }
 
-    // 1. Role Pill Selector ("Salesman" / "Helper")
+    // 1. Role Pill Selector ("Salesman" / "Semi Salesman" / "Helper")
     val roleLabel = TextView(this).apply {
         text = "Select Role:"
         textSize = 11.5f
@@ -283,34 +298,57 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
         setPadding(0, 0, 0, dpInt(6f))
     }
 
+    val roleScroll = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+    }
     val roleRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
     }
 
     val salesmanPill = TextView(this).apply {
         text = "Salesman"
-        textSize = 12.5f
+        textSize = 12f
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         gravity = Gravity.CENTER
-        setPadding(dpInt(16f), dpInt(8f), dpInt(16f), dpInt(8f))
-        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        setPadding(dpInt(14f), dpInt(8f), dpInt(14f), dpInt(8f))
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, 0, dpInt(6f), 0)
+        layoutParams = lp
+    }
+
+    val semiSalesmanPill = TextView(this).apply {
+        text = "Semi Salesman"
+        textSize = 12f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setPadding(dpInt(14f), dpInt(8f), dpInt(14f), dpInt(8f))
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
         lp.setMargins(0, 0, dpInt(6f), 0)
         layoutParams = lp
     }
 
     val helperPill = TextView(this).apply {
         text = "Helper"
-        textSize = 12.5f
+        textSize = 12f
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         gravity = Gravity.CENTER
-        setPadding(dpInt(16f), dpInt(8f), dpInt(16f), dpInt(8f))
-        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        lp.setMargins(dpInt(6f), 0, 0, 0)
-        layoutParams = lp
+        setPadding(dpInt(14f), dpInt(8f), dpInt(14f), dpInt(8f))
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     roleRow.addView(salesmanPill)
+    roleRow.addView(semiSalesmanPill)
     roleRow.addView(helperPill)
+    roleScroll.addView(roleRow)
 
     // 2. Floor Pill Selector ("4th Floor", "3rd Floor", etc.)
     val floorLabel = TextView(this).apply {
@@ -394,23 +432,20 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
     }
     listCard.addView(listView)
 
-    fun refreshSelectionUi() {
-        // Style Role Pills
-        salesmanPill.setTextColor(Color.parseColor(if (isSalesmanSelected) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
-        salesmanPill.background = roundedBackground(
-            fillHex = if (isSalesmanSelected) MainActivity.INDIGO_ACCENT else MainActivity.SURFACE_PILL,
-            strokeHex = if (isSalesmanSelected) MainActivity.INDIGO_ACCENT else MainActivity.BORDER_HAIRLINE,
+    fun styleRolePill(pill: TextView, active: Boolean, activeColorHex: String) {
+        pill.setTextColor(Color.parseColor(if (active) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
+        pill.background = roundedBackground(
+            fillHex = if (active) activeColorHex else MainActivity.SURFACE_PILL,
+            strokeHex = if (active) activeColorHex else MainActivity.BORDER_HAIRLINE,
             radiusDp = 14f,
             strokeDp = 1f
         )
+    }
 
-        helperPill.setTextColor(Color.parseColor(if (!isSalesmanSelected) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
-        helperPill.background = roundedBackground(
-            fillHex = if (!isSalesmanSelected) MainActivity.TEAL_PDF else MainActivity.SURFACE_PILL,
-            strokeHex = if (!isSalesmanSelected) MainActivity.TEAL_PDF else MainActivity.BORDER_HAIRLINE,
-            radiusDp = 14f,
-            strokeDp = 1f
-        )
+    fun refreshSelectionUi() {
+        styleRolePill(salesmanPill, selectedRole == AssignmentMode.SALESMAN, MainActivity.INDIGO_ACCENT)
+        styleRolePill(semiSalesmanPill, selectedRole == AssignmentMode.SEMI_SALESMAN, MainActivity.AMBER_ACCENT)
+        styleRolePill(helperPill, selectedRole == AssignmentMode.HELPER, MainActivity.TEAL_PDF)
 
         // Rebuild Floor Pills
         floorRow.removeAllViews()
@@ -445,12 +480,8 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
 
         // Load ONLY the selected Floor + Role list (never other floors)
         val targetFloor = workspace.floors.getOrNull(selectedFloorIdx) ?: return
-        val sourceList = if (isSalesmanSelected) {
-            targetFloor.document.salesmanNames
-        } else {
-            targetFloor.document.helperNames
-        }
-        val roleText = if (isSalesmanSelected) "Salesman" else "Helper"
+        val sourceList = targetFloor.document.getNameListForRole(selectedRole)
+        val roleText = roleDisplayName(selectedRole)
         nameInput.hint = "Enter $roleText for ${targetFloor.floorName}"
         listHeaderLabel.text = "${targetFloor.floorName} • $roleText List (${sourceList.size}) • Long-press to edit/move"
 
@@ -460,12 +491,17 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
     }
 
     salesmanPill.setOnClickListener {
-        isSalesmanSelected = true
+        selectedRole = AssignmentMode.SALESMAN
+        refreshSelectionUi()
+    }
+
+    semiSalesmanPill.setOnClickListener {
+        selectedRole = AssignmentMode.SEMI_SALESMAN
         refreshSelectionUi()
     }
 
     helperPill.setOnClickListener {
-        isSalesmanSelected = false
+        selectedRole = AssignmentMode.HELPER
         refreshSelectionUi()
     }
 
@@ -476,11 +512,7 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
             return@setOnClickListener
         }
         val targetFloor = workspace.floors.getOrNull(selectedFloorIdx) ?: return@setOnClickListener
-        val targetList = if (isSalesmanSelected) {
-            targetFloor.document.salesmanNames
-        } else {
-            targetFloor.document.helperNames
-        }
+        val targetList = targetFloor.document.getNameListForRole(selectedRole)
         if (targetList.any { it.equals(newName, ignoreCase = true) }) {
             Toast.makeText(this, "Already exists in ${targetFloor.floorName}", Toast.LENGTH_SHORT).show()
             return@setOnClickListener
@@ -496,7 +528,7 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
         showEditExistingNameDialog(
             currentName = existingName,
             currentFloorIdx = selectedFloorIdx,
-            currentIsSalesman = isSalesmanSelected,
+            currentRole = selectedRole,
             onUpdated = {
                 refreshSelectionUi()
             }
@@ -505,7 +537,7 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
     }
 
     container.addView(roleLabel)
-    container.addView(roleRow)
+    container.addView(roleScroll)
     container.addView(floorLabel)
     container.addView(floorScroll)
     container.addView(inputRow)
@@ -526,14 +558,14 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
 internal fun MainActivity.showEditExistingNameDialog(
     currentName: String,
     currentFloorIdx: Int,
-    currentIsSalesman: Boolean,
+    currentRole: AssignmentMode,
     onUpdated: () -> Unit
 ) {
     val currentFloor = workspace.floors.getOrNull(currentFloorIdx) ?: return
-    val currentRoleLabel = if (currentIsSalesman) "Salesman" else "Helper"
+    val currentRoleLabel = roleDisplayName(currentRole)
 
     var editedFloorIdx = currentFloorIdx
-    var editedIsSalesman = currentIsSalesman
+    var editedRole = currentRole
 
     val container = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -568,34 +600,57 @@ internal fun MainActivity.showEditExistingNameDialog(
         setPadding(0, dpInt(12f), 0, dpInt(6f))
     }
 
+    val roleScroll = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+    }
     val roleRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
     }
 
     val salesmanChip = TextView(this).apply {
         text = "Salesman"
-        textSize = 12.5f
+        textSize = 12f
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         gravity = Gravity.CENTER
         setPadding(dpInt(14f), dpInt(8f), dpInt(14f), dpInt(8f))
-        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, 0, dpInt(6f), 0)
+        layoutParams = lp
+    }
+
+    val semiSalesmanChip = TextView(this).apply {
+        text = "Semi Salesman"
+        textSize = 12f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setPadding(dpInt(14f), dpInt(8f), dpInt(14f), dpInt(8f))
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
         lp.setMargins(0, 0, dpInt(6f), 0)
         layoutParams = lp
     }
 
     val helperChip = TextView(this).apply {
         text = "Helper"
-        textSize = 12.5f
+        textSize = 12f
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         gravity = Gravity.CENTER
         setPadding(dpInt(14f), dpInt(8f), dpInt(14f), dpInt(8f))
-        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        lp.setMargins(dpInt(6f), 0, 0, 0)
-        layoutParams = lp
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     roleRow.addView(salesmanChip)
+    roleRow.addView(semiSalesmanChip)
     roleRow.addView(helperChip)
+    roleScroll.addView(roleRow)
 
     val floorLabel = TextView(this).apply {
         text = "Change Floor:"
@@ -612,22 +667,20 @@ internal fun MainActivity.showEditExistingNameDialog(
     }
     floorScroll.addView(floorRow)
 
-    fun refreshEditChips() {
-        salesmanChip.setTextColor(Color.parseColor(if (editedIsSalesman) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
-        salesmanChip.background = roundedBackground(
-            fillHex = if (editedIsSalesman) MainActivity.INDIGO_ACCENT else MainActivity.SURFACE_PILL,
-            strokeHex = if (editedIsSalesman) MainActivity.INDIGO_ACCENT else MainActivity.BORDER_HAIRLINE,
+    fun styleChip(chip: TextView, active: Boolean, activeColorHex: String) {
+        chip.setTextColor(Color.parseColor(if (active) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
+        chip.background = roundedBackground(
+            fillHex = if (active) activeColorHex else MainActivity.SURFACE_PILL,
+            strokeHex = if (active) activeColorHex else MainActivity.BORDER_HAIRLINE,
             radiusDp = 14f,
             strokeDp = 1f
         )
+    }
 
-        helperChip.setTextColor(Color.parseColor(if (!editedIsSalesman) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
-        helperChip.background = roundedBackground(
-            fillHex = if (!editedIsSalesman) MainActivity.TEAL_PDF else MainActivity.SURFACE_PILL,
-            strokeHex = if (!editedIsSalesman) MainActivity.TEAL_PDF else MainActivity.BORDER_HAIRLINE,
-            radiusDp = 14f,
-            strokeDp = 1f
-        )
+    fun refreshEditChips() {
+        styleChip(salesmanChip, editedRole == AssignmentMode.SALESMAN, MainActivity.INDIGO_ACCENT)
+        styleChip(semiSalesmanChip, editedRole == AssignmentMode.SEMI_SALESMAN, MainActivity.AMBER_ACCENT)
+        styleChip(helperChip, editedRole == AssignmentMode.HELPER, MainActivity.TEAL_PDF)
 
         floorRow.removeAllViews()
         for (i in workspace.floors.indices) {
@@ -661,11 +714,15 @@ internal fun MainActivity.showEditExistingNameDialog(
     }
 
     salesmanChip.setOnClickListener {
-        editedIsSalesman = true
+        editedRole = AssignmentMode.SALESMAN
+        refreshEditChips()
+    }
+    semiSalesmanChip.setOnClickListener {
+        editedRole = AssignmentMode.SEMI_SALESMAN
         refreshEditChips()
     }
     helperChip.setOnClickListener {
-        editedIsSalesman = false
+        editedRole = AssignmentMode.HELPER
         refreshEditChips()
     }
 
@@ -673,7 +730,7 @@ internal fun MainActivity.showEditExistingNameDialog(
     container.addView(nameLabel)
     container.addView(editNameInput)
     container.addView(roleLabel)
-    container.addView(roleRow)
+    container.addView(roleScroll)
     container.addView(floorLabel)
     container.addView(floorScroll)
 
@@ -689,30 +746,18 @@ internal fun MainActivity.showEditExistingNameDialog(
                 return@setPositiveButton
             }
 
-            val oldList = if (currentIsSalesman) {
-                currentFloor.document.salesmanNames
-            } else {
-                currentFloor.document.helperNames
-            }
-
+            val oldList = currentFloor.document.getNameListForRole(currentRole)
             val destinationFloor = workspace.floors.getOrNull(editedFloorIdx) ?: return@setPositiveButton
-            val destinationList = if (editedIsSalesman) {
-                destinationFloor.document.salesmanNames
-            } else {
-                destinationFloor.document.helperNames
-            }
+            val destinationList = destinationFloor.document.getNameListForRole(editedRole)
 
-            // Remove from old list first
             oldList.remove(currentName)
-
-            // Add to destination list without duplicates
             if (destinationList.none { it.equals(updatedText, ignoreCase = true) }) {
                 destinationList.add(updatedText)
             }
 
             saveDocumentState()
             onUpdated()
-            val destRole = if (editedIsSalesman) "Salesman" else "Helper"
+            val destRole = roleDisplayName(editedRole)
             Toast.makeText(
                 this,
                 "Updated: $updatedText → ${destinationFloor.floorName} ($destRole)",
@@ -721,12 +766,7 @@ internal fun MainActivity.showEditExistingNameDialog(
         }
         .setNegativeButton("Cancel", null)
         .setNeutralButton("Delete") { _, _ ->
-            val oldList = if (currentIsSalesman) {
-                currentFloor.document.salesmanNames
-            } else {
-                currentFloor.document.helperNames
-            }
-            oldList.remove(currentName)
+            currentFloor.document.getNameListForRole(currentRole).remove(currentName)
             saveDocumentState()
             onUpdated()
             Toast.makeText(this, "Deleted \"$currentName\"", Toast.LENGTH_SHORT).show()
@@ -744,7 +784,7 @@ internal fun MainActivity.showNameSpinnerDialog(rowIdx: Int, colIdx: Int, mode: 
     val doc = tableView.document
     val floorName = workspace.activeFloor.floorName
     val cell = doc.rows.getOrNull(rowIdx)?.cells?.getOrNull(colIdx) ?: return
-    val masterList = if (mode == AssignmentMode.SALESMAN) doc.salesmanNames else doc.helperNames
+    val masterList = doc.getNameListForRole(mode)
     val usedNames = doc.getUsedNamesInCheckedColumns(mode, excludeRow = rowIdx, excludeCol = colIdx)
 
     val availableNames = masterList.filter { it !in usedNames }
@@ -790,7 +830,7 @@ internal fun MainActivity.showNameSpinnerDialog(rowIdx: Int, colIdx: Int, mode: 
     dialogLayout.addView(infoLabel)
     dialogLayout.addView(spinnerWrapper)
 
-    val labelType = if (mode == AssignmentMode.SALESMAN) "Salesman" else "Helper"
+    val labelType = roleDisplayName(mode)
     val builder = MaterialAlertDialogBuilder(this)
         .setTitle("Select $labelType [R${rowIdx + 1}, C${colIdx + 1}]")
         .setView(dialogLayout)
