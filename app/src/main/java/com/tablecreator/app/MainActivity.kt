@@ -461,6 +461,7 @@ class MainActivity : AppCompatActivity() {
             "Fill Color" to { showColorPickerDialog() },
             "Col Width (cm)" to { showColumnWidthDialog() },
             "Row Height (cm)" to { showRowHeightDialog() },
+            "Col Rows" to { showColumnRowSplitDialog() },
             "+ Column" to { addColumn() },
             "- Column" to { confirmRemoveColumn() },
             "+ Row" to { addRow() },
@@ -717,7 +718,8 @@ class MainActivity : AppCompatActivity() {
         val r = tableView.selectedRow
         val c = tableView.selectedCol
         val colW = doc.columns.getOrNull(c)?.widthCm ?: 0f
-        val rowH = doc.rows.getOrNull(r)?.heightCm ?: 0f
+        val rowH = tableView.getEffectiveRowHeightCm(c)
+        val colRows = doc.getRowCountForColumn(c)
         val floorTitle = workspace.activeFloor.floorName
 
         clearSelectionBtn.visibility = if (tableView.isMultiSelectMode) View.VISIBLE else View.GONE
@@ -740,11 +742,12 @@ class MainActivity : AppCompatActivity() {
             }
             else -> String.format(
                 Locale.US,
-                "%s  •  R%d:C%d  •  W:%.2fcm  •  H:%.2fcm",
-                floorTitle, r + 1, c + 1, colW, rowH
+                "%s • R%d/%d, C%d • W:%.2fcm • H:%.2fcm",
+                floorTitle, r + 1, colRows, c + 1, colW, rowH
             )
         }
     }
+
 
     private fun toggleCellBold() {
         val doc = tableView.document
@@ -820,13 +823,15 @@ class MainActivity : AppCompatActivity() {
     private fun addColumn() {
         val doc = tableView.document
         val newColNum = doc.columns.size + 1
-        doc.columns.add(ColumnConfig("Col $newColNum", 2.5f))
+        val defaultRowsForNewCol = doc.rows.size.coerceAtLeast(1)
+        doc.columns.add(ColumnConfig("Col $newColNum", 2.5f, rowCount = defaultRowsForNewCol))
         doc.rows.forEach { it.cells.add(CellData("")) }
         doc.autoFillSerialNumbers()
         tableView.requestLayout()
         tableView.invalidate()
         saveDocumentState()
     }
+
 
     private fun confirmRemoveColumn() {
         val doc = tableView.document
@@ -857,13 +862,74 @@ class MainActivity : AppCompatActivity() {
 
     private fun addRow() {
         val doc = tableView.document
-        val cells = MutableList(doc.columns.size) { CellData("") }
-        doc.rows.add(RowConfig(0.68f, cells))
-        doc.autoFillSerialNumbers()
+        if (doc.useCustomColumnRows) {
+            val c = tableView.selectedCol.coerceIn(0, doc.columns.lastIndex)
+            val nextCount = doc.getRowCountForColumn(c) + 1
+            doc.applyColumnRowRange(c, c, nextCount)
+        } else {
+            val cells = MutableList(doc.columns.size) { CellData("") }
+            doc.rows.add(RowConfig(0.68f, cells))
+            doc.columns.forEach { it.rowCount = doc.rows.size }
+            doc.autoFillSerialNumbers()
+        }
         tableView.requestLayout()
         tableView.invalidate()
         saveDocumentState()
+        updateStatus()
     }
+
+    private fun confirmRemoveRow() {
+        val doc = tableView.document
+        if (doc.useCustomColumnRows) {
+            val c = tableView.selectedCol.coerceIn(0, doc.columns.lastIndex)
+            val currentCount = doc.getRowCountForColumn(c)
+            if (currentCount <= 1) {
+                Toast.makeText(this, "At least 1 row is required", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val colName = doc.columns[c].headerText
+            val builder = MaterialAlertDialogBuilder(this)
+                .setTitle("Reduce Col ${c + 1} (\"$colName\") to ${currentCount - 1} Rows?")
+                .setMessage("This will reduce \"$colName\" from $currentCount rows to ${currentCount - 1} equal-height rows.")
+                .setPositiveButton("Remove") { _, _ ->
+                    doc.applyColumnRowRange(c, c, currentCount - 1)
+                    tableView.selectedRow = tableView.selectedRow.coerceIn(0, (currentCount - 2).coerceAtLeast(0))
+                    tableView.clearMultiSelection()
+                    tableView.requestLayout()
+                    tableView.invalidate()
+                    saveDocumentState()
+                    updateStatus()
+                }
+                .setNegativeButton("Cancel", null)
+            showPremiumDialog(builder, isDestructive = true)
+            return
+        }
+
+        if (doc.rows.size <= 1) {
+            Toast.makeText(this, "At least 1 row is required", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val idx = tableView.selectedRow.coerceIn(0, doc.rows.lastIndex)
+
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle("Remove Row ${idx + 1}?")
+            .setMessage("This will permanently delete Row ${idx + 1} across all columns.")
+            .setPositiveButton("Remove") { _, _ ->
+                doc.rows.removeAt(idx)
+                doc.columns.forEach { it.rowCount = doc.rows.size }
+                doc.autoFillSerialNumbers()
+                tableView.selectedRow = (idx - 1).coerceAtLeast(0)
+                tableView.clearMultiSelection()
+                tableView.requestLayout()
+                tableView.invalidate()
+                saveDocumentState()
+                updateStatus()
+                Toast.makeText(this, "Removed Row ${idx + 1}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+        showPremiumDialog(builder, isDestructive = true)
+    }
+
 
     private fun confirmRemoveRow() {
         val doc = tableView.document
