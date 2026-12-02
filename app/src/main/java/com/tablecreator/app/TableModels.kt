@@ -8,6 +8,7 @@ import java.util.UUID
 enum class AssignmentMode {
     NONE,
     SALESMAN,
+    SEMI_SALESMAN,
     HELPER
 }
 
@@ -41,12 +42,14 @@ data class ColumnConfig(
     var headerText: String,
     var widthCm: Float = 2.5f,
     var salesmanChecked: Boolean = false,
+    var semiSalesmanChecked: Boolean = false,
     var helperChecked: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("headerText", headerText)
         put("widthCm", widthCm.toDouble())
         put("salesmanChecked", salesmanChecked)
+        put("semiSalesmanChecked", semiSalesmanChecked)
         put("helperChecked", helperChecked)
     }
 
@@ -55,6 +58,7 @@ data class ColumnConfig(
             headerText = obj.optString("headerText", ""),
             widthCm = obj.optDouble("widthCm", 2.5).toFloat(),
             salesmanChecked = obj.optBoolean("salesmanChecked", false),
+            semiSalesmanChecked = obj.optBoolean("semiSalesmanChecked", false),
             helperChecked = obj.optBoolean("helperChecked", false)
         )
     }
@@ -103,6 +107,7 @@ data class TableDocument(
     var tableCornerRadiusDp: Float = 8f,
     var fontSizeSp: Float = 12f,
     val salesmanNames: MutableList<String> = mutableListOf(),
+    val semiSalesmanNames: MutableList<String> = mutableListOf(),
     val helperNames: MutableList<String> = mutableListOf(),
     val columns: MutableList<ColumnConfig> = mutableListOf(),
     val rows: MutableList<RowConfig> = mutableListOf()
@@ -156,6 +161,7 @@ data class TableDocument(
         val col = columns.getOrNull(colIdx) ?: return false
         return when (mode) {
             AssignmentMode.SALESMAN -> col.salesmanChecked
+            AssignmentMode.SEMI_SALESMAN -> col.semiSalesmanChecked
             AssignmentMode.HELPER -> col.helperChecked
             AssignmentMode.NONE -> false
         }
@@ -165,6 +171,7 @@ data class TableDocument(
         val col = columns.getOrNull(colIdx) ?: return
         when (mode) {
             AssignmentMode.SALESMAN -> col.salesmanChecked = checked
+            AssignmentMode.SEMI_SALESMAN -> col.semiSalesmanChecked = checked
             AssignmentMode.HELPER -> col.helperChecked = checked
             AssignmentMode.NONE -> Unit
         }
@@ -220,6 +227,7 @@ data class TableDocument(
         put("tableCornerRadiusDp", tableCornerRadiusDp.toDouble())
         put("fontSizeSp", fontSizeSp.toDouble())
         put("salesmanNames", JSONArray().apply { salesmanNames.forEach { put(it) } })
+        put("semiSalesmanNames", JSONArray().apply { semiSalesmanNames.forEach { put(it) } })
         put("helperNames", JSONArray().apply { helperNames.forEach { put(it) } })
         put("columns", JSONArray().apply { columns.forEach { put(it.toJson()) } })
         put("rows", JSONArray().apply { rows.forEach { put(it.toJson()) } })
@@ -250,6 +258,13 @@ data class TableDocument(
                     for (i in 0 until arr.length()) {
                         val s = arr.optString(i, "").trim()
                         if (s.isNotEmpty()) doc.salesmanNames.add(s)
+                    }
+                }
+
+                obj.optJSONArray("semiSalesmanNames")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val s = arr.optString(i, "").trim()
+                        if (s.isNotEmpty()) doc.semiSalesmanNames.add(s)
                     }
                 }
 
