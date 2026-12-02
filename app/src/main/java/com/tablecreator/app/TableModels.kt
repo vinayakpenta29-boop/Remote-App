@@ -43,7 +43,8 @@ data class ColumnConfig(
     var widthCm: Float = 2.5f,
     var salesmanChecked: Boolean = false,
     var semiSalesmanChecked: Boolean = false,
-    var helperChecked: Boolean = false
+    var helperChecked: Boolean = false,
+    var rowCount: Int = 25
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("headerText", headerText)
@@ -51,15 +52,17 @@ data class ColumnConfig(
         put("salesmanChecked", salesmanChecked)
         put("semiSalesmanChecked", semiSalesmanChecked)
         put("helperChecked", helperChecked)
+        put("rowCount", rowCount)
     }
 
     companion object {
-        fun fromJson(obj: JSONObject): ColumnConfig = ColumnConfig(
+        fun fromJson(obj: JSONObject, fallbackRowCount: Int = 25): ColumnConfig = ColumnConfig(
             headerText = obj.optString("headerText", ""),
             widthCm = obj.optDouble("widthCm", 2.5).toFloat(),
             salesmanChecked = obj.optBoolean("salesmanChecked", false),
             semiSalesmanChecked = obj.optBoolean("semiSalesmanChecked", false),
-            helperChecked = obj.optBoolean("helperChecked", false)
+            helperChecked = obj.optBoolean("helperChecked", false),
+            rowCount = obj.optInt("rowCount", fallbackRowCount).coerceAtLeast(1)
         )
     }
 }
@@ -106,12 +109,68 @@ data class TableDocument(
     var borderColor: Int = Color.BLACK,
     var tableCornerRadiusDp: Float = 8f,
     var fontSizeSp: Float = 12f,
+    var useCustomColumnRows: Boolean = false,
     val salesmanNames: MutableList<String> = mutableListOf(),
     val semiSalesmanNames: MutableList<String> = mutableListOf(),
     val helperNames: MutableList<String> = mutableListOf(),
     val columns: MutableList<ColumnConfig> = mutableListOf(),
     val rows: MutableList<RowConfig> = mutableListOf()
 ) {
+    fun getRowCountForColumn(colIdx: Int): Int {
+        val total = rows.size.coerceAtLeast(1)
+        if (!useCustomColumnRows) return total
+        val col = columns.getOrNull(colIdx) ?: return total
+        return col.rowCount.coerceIn(1, total)
+    }
+
+    fun ensureRowCapacity(requiredRows: Int) {
+        val target = requiredRows.coerceAtLeast(1)
+        val defaultHeight = rows.firstOrNull()?.heightCm ?: 0.68f
+        while (rows.size < target) {
+            rows.add(RowConfig(defaultHeight, MutableList(columns.size) { CellData("") }))
+        }
+        for (row in rows) {
+            while (row.cells.size < columns.size) {
+                row.cells.add(CellData(""))
+            }
+        }
+    }
+
+    fun applyNormalTableMode(uniformRowCount: Int = rows.size.coerceAtLeast(1)) {
+        useCustomColumnRows = false
+        val target = uniformRowCount.coerceAtLeast(1)
+        ensureRowCapacity(target)
+        while (rows.size > target) {
+            rows.removeAt(rows.lastIndex)
+        }
+        columns.forEach { it.rowCount = target }
+        autoFillSerialNumbers()
+    }
+
+    fun applyColumnRowRange(startColIdx: Int, endColIdx: Int, newRowCount: Int) {
+        if (columns.isEmpty()) return
+        val start = startColIdx.coerceIn(0, columns.lastIndex)
+        val end = endColIdx.coerceIn(start, columns.lastIndex)
+        val clampedCount = newRowCount.coerceIn(1, 100)
+
+        if (!useCustomColumnRows) {
+            val currentTotal = rows.size.coerceAtLeast(1)
+            columns.forEach { it.rowCount = currentTotal }
+            useCustomColumnRows = true
+        }
+
+        for (c in start..end) {
+            columns[c].rowCount = clampedCount
+        }
+
+        val maxNeeded = columns.maxOfOrNull { it.rowCount }?.coerceAtLeast(1) ?: 1
+        ensureRowCapacity(maxNeeded)
+        while (rows.size > maxNeeded) {
+            rows.removeAt(rows.lastIndex)
+        }
+        autoFillSerialNumbers()
+    }
+
     fun isSerialColumn(colIdx: Int): Boolean {
         val header = columns.getOrNull(colIdx)?.headerText?.trim() ?: return false
         return header == "क्र." || header == "क्र" ||
@@ -123,8 +182,9 @@ data class TableDocument(
     fun autoFillSerialNumbers() {
         for (c in columns.indices) {
             if (isSerialColumn(c)) {
-                for (r in rows.indices) {
-                    val cell = rows[r].cells.getOrNull(c) ?: continue
+                val activeCount = getRowCountForColumn(c)
+                for (r in 0 until activeCount) {
+                    val cell = rows.getOrNull(r)?.cells?.getOrNull(c) ?: continue
                     cell.text = (r + 1).toString()
                     cell.alignCenter = true
                 }
@@ -133,12 +193,13 @@ data class TableDocument(
     }
 
     fun removeCellAndShiftUp(rowIdx: Int, colIdx: Int) {
-        if (rowIdx !in rows.indices || colIdx !in columns.indices) return
+        val activeRows = getRowCountForColumn(colIdx)
+        if (rowIdx !in 0 until activeRows || colIdx !in columns.indices) return
         if (isSerialColumn(colIdx)) {
             autoFillSerialNumbers()
             return
         }
-        for (r in rowIdx until rows.lastIndex) {
+        for (r in rowIdx until (activeRows - 1)) {
             val currentCell = rows[r].cells.getOrNull(colIdx) ?: continue
             val nextCell = rows[r + 1].cells.getOrNull(colIdx) ?: continue
             currentCell.text = nextCell.text
@@ -147,7 +208,7 @@ data class TableDocument(
             currentCell.textColor = nextCell.textColor
             currentCell.alignCenter = nextCell.alignCenter
         }
-        rows.lastOrNull()?.cells?.getOrNull(colIdx)?.apply {
+        rows.getOrNull(activeRows - 1)?.cells?.getOrNull(colIdx)?.apply {
             text = ""
             isBold = false
             bgColor = Color.WHITE
@@ -179,14 +240,14 @@ data class TableDocument(
 
     fun getUsedNamesInCheckedColumns(mode: AssignmentMode, excludeRow: Int, excludeCol: Int): Set<String> {
         val used = mutableSetOf<String>()
-        for (r in rows.indices) {
-            for (c in columns.indices) {
+        for (c in columns.indices) {
+            if (!isColumnChecked(c, mode)) continue
+            val activeRows = getRowCountForColumn(c)
+            for (r in 0 until activeRows) {
                 if (r == excludeRow && c == excludeCol) continue
-                if (isColumnChecked(c, mode)) {
-                    val value = rows[r].cells.getOrNull(c)?.text?.trim().orEmpty()
-                    if (value.isNotEmpty()) {
-                        used.add(value)
-                    }
+                val value = rows.getOrNull(r)?.cells?.getOrNull(c)?.text?.trim().orEmpty()
+                if (value.isNotEmpty()) {
+                    used.add(value)
                 }
             }
         }
@@ -226,6 +287,7 @@ data class TableDocument(
         put("borderColor", borderColor)
         put("tableCornerRadiusDp", tableCornerRadiusDp.toDouble())
         put("fontSizeSp", fontSizeSp.toDouble())
+        put("useCustomColumnRows", useCustomColumnRows)
         put("salesmanNames", JSONArray().apply { salesmanNames.forEach { put(it) } })
         put("semiSalesmanNames", JSONArray().apply { semiSalesmanNames.forEach { put(it) } })
         put("helperNames", JSONArray().apply { helperNames.forEach { put(it) } })
@@ -251,7 +313,8 @@ data class TableDocument(
                     borderWidthDp = obj.optDouble("borderWidthDp", 1.2).toFloat(),
                     borderColor = obj.optInt("borderColor", Color.BLACK),
                     tableCornerRadiusDp = obj.optDouble("tableCornerRadiusDp", 8.0).toFloat(),
-                    fontSizeSp = obj.optDouble("fontSizeSp", 12.0).toFloat()
+                    fontSizeSp = obj.optDouble("fontSizeSp", 12.0).toFloat(),
+                    useCustomColumnRows = obj.optBoolean("useCustomColumnRows", false)
                 )
 
                 obj.optJSONArray("salesmanNames")?.let { arr ->
@@ -275,15 +338,16 @@ data class TableDocument(
                     }
                 }
 
-                obj.optJSONArray("columns")?.let { arr ->
-                    for (i in 0 until arr.length()) {
-                        arr.optJSONObject(i)?.let { doc.columns.add(ColumnConfig.fromJson(it)) }
-                    }
-                }
-
                 obj.optJSONArray("rows")?.let { arr ->
                     for (i in 0 until arr.length()) {
                         arr.optJSONObject(i)?.let { doc.rows.add(RowConfig.fromJson(it)) }
+                    }
+                }
+
+                val fallbackRows = doc.rows.size.coerceAtLeast(1)
+                obj.optJSONArray("columns")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        arr.optJSONObject(i)?.let { doc.columns.add(ColumnConfig.fromJson(it, fallbackRows)) }
                     }
                 }
 
