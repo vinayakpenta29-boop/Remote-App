@@ -24,6 +24,7 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var statusText: TextView
     internal lateinit var clearSelectionBtn: TextView
     internal lateinit var salesmanSwitch: SwitchMaterial
+    internal lateinit var semiSalesmanSwitch: SwitchMaterial
     internal lateinit var helperSwitch: SwitchMaterial
     internal lateinit var dockCard: MaterialCardView
     internal lateinit var eyeToggleBtn: ImageButton
@@ -57,6 +58,7 @@ class MainActivity : AppCompatActivity() {
         internal const val INDIGO_SOFT = "#EFF6FF"
         internal const val INDIGO_BORDER = "#BFDBFE"
         internal const val TEAL_PDF = "#0F766E"
+        internal const val AMBER_ACCENT = "#B45309"
         internal const val DANGER_RED = "#DC2626"
 
         internal const val PT_PER_CM = 72f / 2.54f
@@ -164,7 +166,7 @@ class MainActivity : AppCompatActivity() {
         topCard.addView(topBar)
         root.addView(topCard)
 
-        // 2. Floor Selector Strip Card (4th Floor + Add/Switch Floors)
+        // 2. Floor Selector Strip Card
         val floorCard = MaterialCardView(this).apply {
             setCardBackgroundColor(Color.parseColor(SURFACE_WHITE))
             radius = dp(18f)
@@ -191,7 +193,7 @@ class MainActivity : AppCompatActivity() {
         floorCard.addView(floorTabsScroll)
         root.addView(floorCard)
 
-        // 3. Rounded Salesman & Helper Toggle Card
+        // 3. Rounded Salesman, Semi Salesman & Helper Toggle Card
         val toggleCard = MaterialCardView(this).apply {
             setCardBackgroundColor(Color.parseColor(SURFACE_WHITE))
             radius = dp(20f)
@@ -206,9 +208,13 @@ class MainActivity : AppCompatActivity() {
             layoutParams = lp
         }
 
+        val toggleScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+
         val toggleBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dpInt(16f), dpInt(4f), dpInt(16f), dpInt(4f))
+            setPadding(dpInt(14f), dpInt(4f), dpInt(14f), dpInt(4f))
             gravity = Gravity.CENTER_VERTICAL
         }
 
@@ -236,16 +242,16 @@ class MainActivity : AppCompatActivity() {
 
         salesmanSwitch = SwitchMaterial(this).apply {
             text = "Salesman"
-            textSize = 13f
+            textSize = 12.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor(SLATE_INK))
             thumbTintList = thumbStates
             trackTintList = trackStates
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnCheckedChangeListener { _, isChecked ->
                 if (suppressSwitchCallbacks) return@setOnCheckedChangeListener
                 suppressSwitchCallbacks = true
                 if (isChecked) {
+                    semiSalesmanSwitch.isChecked = false
                     helperSwitch.isChecked = false
                     tableView.assignmentMode = AssignmentMode.SALESMAN
                 } else {
@@ -257,26 +263,56 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val verticalDivider = View(this).apply {
+        val divider1 = View(this).apply {
             setBackgroundColor(Color.parseColor(BORDER_HAIRLINE))
             val lp = LinearLayout.LayoutParams(dpInt(1f), dpInt(22f))
-            lp.setMargins(dpInt(12f), 0, dpInt(12f), 0)
+            lp.setMargins(dpInt(10f), 0, dpInt(10f), 0)
             layoutParams = lp
         }
 
-        helperSwitch = SwitchMaterial(this).apply {
-            text = "Helper"
-            textSize = 13f
+        semiSalesmanSwitch = SwitchMaterial(this).apply {
+            text = "Semi Salesman"
+            textSize = 12.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor(SLATE_INK))
             thumbTintList = thumbStates
             trackTintList = trackStates
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnCheckedChangeListener { _, isChecked ->
                 if (suppressSwitchCallbacks) return@setOnCheckedChangeListener
                 suppressSwitchCallbacks = true
                 if (isChecked) {
                     salesmanSwitch.isChecked = false
+                    helperSwitch.isChecked = false
+                    tableView.assignmentMode = AssignmentMode.SEMI_SALESMAN
+                } else {
+                    tableView.assignmentMode = AssignmentMode.NONE
+                }
+                suppressSwitchCallbacks = false
+                updateToolbarEnabledState()
+                updateStatus()
+            }
+        }
+
+        val divider2 = View(this).apply {
+            setBackgroundColor(Color.parseColor(BORDER_HAIRLINE))
+            val lp = LinearLayout.LayoutParams(dpInt(1f), dpInt(22f))
+            lp.setMargins(dpInt(10f), 0, dpInt(10f), 0)
+            layoutParams = lp
+        }
+
+        helperSwitch = SwitchMaterial(this).apply {
+            text = "Helper"
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(SLATE_INK))
+            thumbTintList = thumbStates
+            trackTintList = trackStates
+            setOnCheckedChangeListener { _, isChecked ->
+                if (suppressSwitchCallbacks) return@setOnCheckedChangeListener
+                suppressSwitchCallbacks = true
+                if (isChecked) {
+                    salesmanSwitch.isChecked = false
+                    semiSalesmanSwitch.isChecked = false
                     tableView.assignmentMode = AssignmentMode.HELPER
                 } else {
                     tableView.assignmentMode = AssignmentMode.NONE
@@ -288,9 +324,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         toggleBar.addView(salesmanSwitch)
-        toggleBar.addView(verticalDivider)
+        toggleBar.addView(divider1)
+        toggleBar.addView(semiSalesmanSwitch)
+        toggleBar.addView(divider2)
         toggleBar.addView(helperSwitch)
-        toggleCard.addView(toggleBar)
+        toggleScroll.addView(toggleBar)
+        toggleCard.addView(toggleScroll)
         root.addView(toggleCard)
 
         // 4. Rounded Status Pill Card
@@ -687,6 +726,10 @@ class MainActivity : AppCompatActivity() {
             tableView.assignmentMode == AssignmentMode.SALESMAN -> {
                 val checked = if (doc.isColumnChecked(c, AssignmentMode.SALESMAN)) "CHECKED" else "UNCHECKED"
                 "$floorTitle • Salesman mode • Col ${c + 1} is $checked"
+            }
+            tableView.assignmentMode == AssignmentMode.SEMI_SALESMAN -> {
+                val checked = if (doc.isColumnChecked(c, AssignmentMode.SEMI_SALESMAN)) "CHECKED" else "UNCHECKED"
+                "$floorTitle • Semi Salesman mode • Col ${c + 1} is $checked"
             }
             tableView.assignmentMode == AssignmentMode.HELPER -> {
                 val checked = if (doc.isColumnChecked(c, AssignmentMode.HELPER)) "CHECKED" else "UNCHECKED"
