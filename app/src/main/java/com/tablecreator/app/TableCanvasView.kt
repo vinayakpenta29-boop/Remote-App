@@ -84,10 +84,9 @@ class TableCanvasView @JvmOverloads constructor(
 
     private var headerTopY = 0f
     private var headerBottomY = 0f
+    private var gridBottomY = 0f
     private val colLefts = mutableListOf<Float>()
     private val colRights = mutableListOf<Float>()
-    private val rowTops = mutableListOf<Float>()
-    private val rowBottoms = mutableListOf<Float>()
 
     private val activePaddingPx: Float
         get() = if (isExporting) 0f else 16f * density
@@ -107,9 +106,17 @@ class TableCanvasView @JvmOverloads constructor(
     fun getContentWidthPx(): Float =
         document.columns.sumOf { (it.widthCm * pxPerCm).toDouble() }.toFloat()
 
+    private fun getTableBodyHeightPx(): Float =
+        document.rows.sumOf { (it.heightCm * pxPerCm).toDouble() }.toFloat()
+
     fun getContentHeightPx(): Float {
-        val totalRowsHeight = document.rows.sumOf { (it.heightCm * pxPerCm).toDouble() }.toFloat()
-        return mainTitleBlockHeightPx + subHeaderBlockHeightPx + headerHeightPx + totalRowsHeight
+        return mainTitleBlockHeightPx + subHeaderBlockHeightPx + headerHeightPx + getTableBodyHeightPx()
+    }
+
+    fun getEffectiveRowHeightCm(colIdx: Int): Float {
+        val totalHeightCm = document.rows.sumOf { it.heightCm.toDouble() }.toFloat()
+        val count = document.getRowCountForColumn(colIdx).coerceAtLeast(1)
+        return totalHeightCm / count
     }
 
     fun clearMultiSelection() {
@@ -144,6 +151,8 @@ class TableCanvasView @JvmOverloads constructor(
 
             if (e.y in headerTopY..headerBottomY) {
                 selectedCol = colIdx
+                val maxRow = (document.getRowCountForColumn(colIdx) - 1).coerceAtLeast(0)
+                selectedRow = selectedRow.coerceIn(0, maxRow)
                 if (assignmentMode != AssignmentMode.NONE) {
                     val current = document.isColumnChecked(colIdx, assignmentMode)
                     document.setColumnChecked(colIdx, assignmentMode, !current)
@@ -180,7 +189,24 @@ class TableCanvasView @JvmOverloads constructor(
 
     private fun findCellAt(x: Float, y: Float): Pair<Int, Int>? {
         val colIdx = colLefts.indices.firstOrNull { x in colLefts[it]..colRights[it] } ?: return null
-        val rowIdx = rowTops.indices.firstOrNull { y in rowTops[it]..rowBottoms[it] } ?: return null
+        if (y < headerBottomY || y > gridBottomY) return null
+
+        val bodyHeight = (gridBottomY - headerBottomY).coerceAtLeast(1f)
+        if (!document.useCustomColumnRows) {
+            var yCursor = headerBottomY
+            for (r in document.rows.indices) {
+                val h = document.rows[r].heightCm * pxPerCm
+                if (y in yCursor..(yCursor + h)) {
+                    return r to colIdx
+                }
+                yCursor += h
+            }
+            return (document.rows.lastIndex.coerceAtLeast(0)) to colIdx
+        }
+
+        val colRowCount = document.getRowCountForColumn(colIdx)
+        val cellHeight = bodyHeight / colRowCount
+        val rowIdx = ((y - headerBottomY) / cellHeight).toInt().coerceIn(0, colRowCount - 1)
         return rowIdx to colIdx
     }
 
@@ -247,8 +273,6 @@ class TableCanvasView @JvmOverloads constructor(
 
         colLefts.clear()
         colRights.clear()
-        rowTops.clear()
-        rowBottoms.clear()
 
         var xCursor = startX
         for (col in document.columns) {
@@ -260,15 +284,8 @@ class TableCanvasView @JvmOverloads constructor(
 
         headerTopY = currentY
         headerBottomY = headerTopY + headerHeightPx
-        var yCursor = headerBottomY
-
-        for (row in document.rows) {
-            val h = row.heightCm * pxPerCm
-            rowTops.add(yCursor)
-            rowBottoms.add(yCursor + h)
-            yCursor += h
-        }
-        val gridBottomY = yCursor
+        val totalBodyHeight = getTableBodyHeightPx()
+        gridBottomY = headerBottomY + totalBodyHeight
 
         val tableRect = RectF(startX, headerTopY, endX, gridBottomY)
         val cornerPx = document.tableCornerRadiusDp * density
@@ -326,12 +343,24 @@ class TableCanvasView @JvmOverloads constructor(
             }
         }
 
-        // 4. Data Cells
-        for (r in document.rows.indices) {
-            val row = document.rows[r]
-            for (c in document.columns.indices) {
-                val cell = row.cells.getOrNull(c) ?: continue
-                val rect = RectF(colLefts[c], rowTops[r], colRights[c], rowBottoms[r])
+        // 4. Data Cells (supports both Normal uniform rows & Custom per-column equal-height rows)
+        for (c in document.columns.indices) {
+            val colRowCount = document.getRowCountForColumn(c)
+            var yCursor = headerBottomY
+            val customCellH = totalBodyHeight / colRowCount
+
+            for (r in 0 until colRowCount) {
+                val cellH = if (document.useCustomColumnRows) {
+                    customCellH
+                } else {
+                    document.rows[r].heightCm * pxPerCm
+                }
+                val cellTop = yCursor
+                val cellBottom = if (r == colRowCount - 1) gridBottomY else (yCursor + cellH)
+                yCursor += cellH
+
+                val cell = document.rows.getOrNull(r)?.cells?.getOrNull(c) ?: continue
+                val rect = RectF(colLefts[c], cellTop, colRights[c], cellBottom)
 
                 fillPaint.color = cell.bgColor
                 canvas.drawRect(rect, fillPaint)
