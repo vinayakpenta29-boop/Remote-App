@@ -748,7 +748,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-
     private fun toggleCellBold() {
         val doc = tableView.document
         if (tableView.isMultiSelectMode && tableView.multiSelectedCells.isNotEmpty()) {
@@ -831,7 +830,6 @@ class MainActivity : AppCompatActivity() {
         tableView.invalidate()
         saveDocumentState()
     }
-
 
     private fun confirmRemoveColumn() {
         val doc = tableView.document
@@ -917,33 +915,6 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Remove") { _, _ ->
                 doc.rows.removeAt(idx)
                 doc.columns.forEach { it.rowCount = doc.rows.size }
-                doc.autoFillSerialNumbers()
-                tableView.selectedRow = (idx - 1).coerceAtLeast(0)
-                tableView.clearMultiSelection()
-                tableView.requestLayout()
-                tableView.invalidate()
-                saveDocumentState()
-                updateStatus()
-                Toast.makeText(this, "Removed Row ${idx + 1}", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Cancel", null)
-        showPremiumDialog(builder, isDestructive = true)
-    }
-
-
-    private fun confirmRemoveRow() {
-        val doc = tableView.document
-        if (doc.rows.size <= 1) {
-            Toast.makeText(this, "At least 1 row is required", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val idx = tableView.selectedRow.coerceIn(0, doc.rows.lastIndex)
-
-        val builder = MaterialAlertDialogBuilder(this)
-            .setTitle("Remove Row ${idx + 1}?")
-            .setMessage("This will permanently delete Row ${idx + 1} across all columns.")
-            .setPositiveButton("Remove") { _, _ ->
-                doc.rows.removeAt(idx)
                 doc.autoFillSerialNumbers()
                 tableView.selectedRow = (idx - 1).coerceAtLeast(0)
                 tableView.clearMultiSelection()
