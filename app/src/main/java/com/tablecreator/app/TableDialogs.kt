@@ -4,6 +4,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
@@ -11,6 +12,7 @@ import androidx.appcompat.app.AlertDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.util.Locale
 
 internal fun MainActivity.dp(value: Float): Float = value * resources.displayMetrics.density
 internal fun MainActivity.dpInt(value: Float): Int = (value * resources.displayMetrics.density).toInt()
@@ -286,7 +288,6 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
         setPadding(dpInt(20f), dpInt(10f), dpInt(20f), dpInt(8f))
     }
 
-    // 1. Role Pill Selector ("Salesman" / "Semi Salesman" / "Helper")
     val roleLabel = TextView(this).apply {
         text = "Select Role:"
         textSize = 11.5f
@@ -347,7 +348,6 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
     roleRow.addView(helperPill)
     roleScroll.addView(roleRow)
 
-    // 2. Floor Pill Selector ("4th Floor", "3rd Floor", etc.)
     val floorLabel = TextView(this).apply {
         text = "Select Floor:"
         textSize = 11.5f
@@ -364,7 +364,6 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
     }
     floorScroll.addView(floorRow)
 
-    // 3. Name Input Box + Add Button
     val inputRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -399,7 +398,6 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
     inputRow.addView(nameInput)
     inputRow.addView(addBtn)
 
-    // 4. Isolated List Header + ListView for Selected Floor & Role ONLY
     val listHeaderLabel = TextView(this).apply {
         textSize = 11.5f
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -444,7 +442,6 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
         styleRolePill(semiSalesmanPill, selectedRole == AssignmentMode.SEMI_SALESMAN, MainActivity.AMBER_ACCENT)
         styleRolePill(helperPill, selectedRole == AssignmentMode.HELPER, MainActivity.TEAL_PDF)
 
-        // Rebuild Floor Pills
         floorRow.removeAllViews()
         for (i in workspace.floors.indices) {
             val floor = workspace.floors[i]
@@ -475,7 +472,6 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
             floorRow.addView(chip)
         }
 
-        // Load ONLY the selected Floor + Role list (never other floors)
         val targetFloor = workspace.floors.getOrNull(selectedFloorIdx) ?: return
         val sourceList = targetFloor.document.getNameListForRole(selectedRole)
         val roleText = roleDisplayName(selectedRole)
@@ -860,7 +856,6 @@ internal fun MainActivity.showFloorNotesDialog() {
         setPadding(dpInt(20f), dpInt(10f), dpInt(20f), dpInt(8f))
     }
 
-    // 1. Floor Pill Selector so you can view/edit notes for any floor
     val floorLabel = TextView(this).apply {
         text = "Select Floor Notes:"
         textSize = 11.5f
@@ -877,7 +872,6 @@ internal fun MainActivity.showFloorNotesDialog() {
     }
     floorScroll.addView(floorRow)
 
-    // 2. One-tap helper button to paste current floor's exact dimensions into notes
     val insertSpecsBtn = MaterialButton(this).apply {
         text = "+ Paste Current Col Widths & Row Heights"
         textSize = 11.5f
@@ -896,7 +890,6 @@ internal fun MainActivity.showFloorNotesDialog() {
         layoutParams = lp
     }
 
-    // 3. Multi-line Notes Input Box (purely notes; never modifies table data)
     val notesInput = EditText(this).apply {
         stylePremiumInput(this, "Write row heights, column widths, or reminders here...")
         minLines = 7
@@ -1014,4 +1007,3 @@ internal fun MainActivity.showFloorNotesDialog() {
         }
     showPremiumDialog(builder)
 }
-
