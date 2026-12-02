@@ -541,3 +541,266 @@ internal fun MainActivity.showBorderStyleDialog() {
         .setPositiveButton("Done") { _, _ -> saveDocumentState() }
     showPremiumDialog(builder)
 }
+
+internal fun MainActivity.showColumnRowSplitDialog() {
+    val doc = tableView.document
+    val totalCols = doc.columns.size.coerceAtLeast(1)
+    val defaultFromCol = (tableView.selectedCol + 1).coerceIn(1, totalCols)
+
+    val scroll = ScrollView(this)
+    val container = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dpInt(22f), dpInt(12f), dpInt(22f), dpInt(8f))
+    }
+
+    // Mode Toggle Pills: "Normal Table" vs "Custom Column Rows"
+    var isCustomMode = doc.useCustomColumnRows
+
+    val modeRow = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+    }
+
+    val normalPill = TextView(this).apply {
+        text = "Normal Table"
+        textSize = 12.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setPadding(dpInt(14f), dpInt(9f), dpInt(14f), dpInt(9f))
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        lp.setMargins(0, 0, dpInt(6f), 0)
+        layoutParams = lp
+    }
+
+    val customPill = TextView(this).apply {
+        text = "Custom Col Rows"
+        textSize = 12.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setPadding(dpInt(14f), dpInt(9f), dpInt(14f), dpInt(9f))
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        lp.setMargins(dpInt(6f), 0, 0, 0)
+        layoutParams = lp
+    }
+
+    modeRow.addView(normalPill)
+    modeRow.addView(customPill)
+
+    // Quick Preset Chip for 1..9 = 25 rows & 10..11 = 30 rows
+    val presetBtn = MaterialButton(this).apply {
+        text = "Quick Preset: Col 1–9 (25 Rows) & Col 10–11 (30 Rows)"
+        textSize = 11.5f
+        isAllCaps = false
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setTextColor(Color.parseColor(MainActivity.TEAL_PDF))
+        backgroundTintList = ColorStateList.valueOf(Color.parseColor("#F0FDFA"))
+        strokeColor = ColorStateList.valueOf(Color.parseColor("#99F6E4"))
+        strokeWidth = dpInt(1f)
+        cornerRadius = dpInt(14f)
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, dpInt(12f), 0, 0)
+        layoutParams = lp
+    }
+
+    // Column Range Inputs (From Col -> To Col -> Row Count)
+    val rangeLabel = TextView(this).apply {
+        text = "Set Row Count for Column Range (1 to $totalCols):"
+        textSize = 12f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
+        setPadding(0, dpInt(12f), 0, dpInt(6f))
+    }
+
+    val rangeRow = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    val fromColInput = EditText(this).apply {
+        stylePremiumInput(this, "From Col")
+        inputType = InputType.TYPE_CLASS_NUMBER
+        setText(defaultFromCol.toString())
+        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+    }
+
+    val toLabel = TextView(this).apply {
+        text = "to"
+        textSize = 13f
+        setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
+        setPadding(dpInt(8f), 0, dpInt(8f), 0)
+    }
+
+    val toColInput = EditText(this).apply {
+        stylePremiumInput(this, "To Col")
+        inputType = InputType.TYPE_CLASS_NUMBER
+        setText(defaultFromCol.toString())
+        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+    }
+
+    val rowsInput = EditText(this).apply {
+        stylePremiumInput(this, "Rows")
+        inputType = InputType.TYPE_CLASS_NUMBER
+        setText(doc.getRowCountForColumn(defaultFromCol - 1).toString())
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f)
+        lp.setMargins(dpInt(8f), 0, 0, 0)
+        layoutParams = lp
+    }
+
+    rangeRow.addView(fromColInput)
+    rangeRow.addView(toLabel)
+    rangeRow.addView(toColInput)
+    rangeRow.addView(rowsInput)
+
+    val applyRangeBtn = MaterialButton(this).apply {
+        text = "Apply to Selected Columns"
+        isAllCaps = false
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setTextColor(Color.WHITE)
+        backgroundTintList = ColorStateList.valueOf(Color.parseColor(MainActivity.INDIGO_ACCENT))
+        cornerRadius = dpInt(14f)
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, dpInt(10f), 0, 0)
+        layoutParams = lp
+    }
+
+    // Live Summary of All Columns & Their Row Counts
+    val summaryBox = TextView(this).apply {
+        textSize = 12f
+        setTextColor(Color.parseColor(MainActivity.SLATE_INK))
+        background = roundedBackground(MainActivity.SURFACE_TINT, MainActivity.BORDER_HAIRLINE, radiusDp = 14f, strokeDp = 1f)
+        setPadding(dpInt(12f), dpInt(10f), dpInt(12f), dpInt(10f))
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, dpInt(12f), 0, 0)
+        layoutParams = lp
+    }
+
+    fun refreshSummary() {
+        normalPill.setTextColor(Color.parseColor(if (!isCustomMode) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
+        normalPill.background = roundedBackground(
+            fillHex = if (!isCustomMode) MainActivity.INDIGO_ACCENT else MainActivity.SURFACE_PILL,
+            strokeHex = if (!isCustomMode) MainActivity.INDIGO_ACCENT else MainActivity.BORDER_HAIRLINE,
+            radiusDp = 14f,
+            strokeDp = 1f
+        )
+
+        customPill.setTextColor(Color.parseColor(if (isCustomMode) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
+        customPill.background = roundedBackground(
+            fillHex = if (isCustomMode) MainActivity.INDIGO_ACCENT else MainActivity.SURFACE_PILL,
+            strokeHex = if (isCustomMode) MainActivity.INDIGO_ACCENT else MainActivity.BORDER_HAIRLINE,
+            radiusDp = 14f,
+            strokeDp = 1f
+        )
+
+        val lines = doc.columns.mapIndexed { idx, col ->
+            "Col ${idx + 1} (${col.headerText.ifBlank { "-" }}): ${doc.getRowCountForColumn(idx)} rows"
+        }
+        val modeStatus = if (doc.useCustomColumnRows) "Custom Per-Column Rows (Equal Height)" else "Normal Uniform Table"
+        summaryBox.text = "Mode: $modeStatus\n\n" + lines.joinToString("\n")
+    }
+
+    normalPill.setOnClickListener {
+        isCustomMode = false
+        val uniformRows = rowsInput.text.toString().toIntOrNull()?.coerceIn(1, 100)
+            ?: doc.rows.size.coerceAtLeast(1)
+        doc.applyNormalTableMode(uniformRows)
+        tableView.selectedRow = tableView.selectedRow.coerceIn(0, (uniformRows - 1).coerceAtLeast(0))
+        tableView.requestLayout()
+        tableView.invalidate()
+        saveDocumentState()
+        updateStatus()
+        refreshSummary()
+        Toast.makeText(this, "Switched to Normal Table ($uniformRows rows)", Toast.LENGTH_SHORT).show()
+    }
+
+    customPill.setOnClickListener {
+        isCustomMode = true
+        if (!doc.useCustomColumnRows) {
+            val currentTotal = doc.rows.size.coerceAtLeast(1)
+            doc.columns.forEach { it.rowCount = currentTotal }
+            doc.useCustomColumnRows = true
+        }
+        tableView.requestLayout()
+        tableView.invalidate()
+        saveDocumentState()
+        updateStatus()
+        refreshSummary()
+    }
+
+    presetBtn.setOnClickListener {
+        if (doc.columns.size < 10) {
+            Toast.makeText(
+                this,
+                "Add at least 10 columns first (currently ${doc.columns.size} columns)",
+                Toast.LENGTH_SHORT
+            ).show()
+            return@setOnClickListener
+        }
+        isCustomMode = true
+        doc.applyColumnRowRange(0, 8.coerceAtMost(doc.columns.lastIndex), 25)
+        doc.applyColumnRowRange(9, 10.coerceAtMost(doc.columns.lastIndex), 30)
+        tableView.selectedRow = tableView.selectedRow.coerceIn(0, 24)
+        tableView.requestLayout()
+        tableView.invalidate()
+        saveDocumentState()
+        updateStatus()
+        refreshSummary()
+        Toast.makeText(this, "Applied: Cols 1–9 = 25 rows, Cols 10–11 = 30 rows", Toast.LENGTH_SHORT).show()
+    }
+
+    applyRangeBtn.setOnClickListener {
+        val fromCol = fromColInput.text.toString().toIntOrNull()
+        val toCol = toColInput.text.toString().toIntOrNull()
+        val targetRows = rowsInput.text.toString().toIntOrNull()
+
+        if (fromCol == null || toCol == null || targetRows == null) {
+            Toast.makeText(this, "Enter valid column numbers and row count", Toast.LENGTH_SHORT).show()
+            return@setOnClickListener
+        }
+        if (fromCol !in 1..totalCols || toCol !in 1..totalCols || fromCol > toCol) {
+            Toast.makeText(this, "Column range must be between 1 and $totalCols", Toast.LENGTH_SHORT).show()
+            return@setOnClickListener
+        }
+        if (targetRows !in 1..100) {
+            Toast.makeText(this, "Row count must be between 1 and 100", Toast.LENGTH_SHORT).show()
+            return@setOnClickListener
+        }
+
+        isCustomMode = true
+        doc.applyColumnRowRange(fromCol - 1, toCol - 1, targetRows)
+        tableView.selectedRow = tableView.selectedRow.coerceIn(0, targetRows - 1)
+        tableView.requestLayout()
+        tableView.invalidate()
+        saveDocumentState()
+        updateStatus()
+        refreshSummary()
+        Toast.makeText(
+            this,
+            "Set Col $fromCol–$toCol to $targetRows equal-height rows",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    container.addView(modeRow)
+    container.addView(presetBtn)
+    container.addView(rangeLabel)
+    container.addView(rangeRow)
+    container.addView(applyRangeBtn)
+    container.addView(summaryBox)
+
+    scroll.addView(container)
+    refreshSummary()
+
+    val builder = MaterialAlertDialogBuilder(this)
+        .setTitle("Column Rows & Table Layout")
+        .setView(scroll)
+        .setPositiveButton("Done") { _, _ -> saveDocumentState() }
+    showPremiumDialog(builder)
+}
