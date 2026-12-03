@@ -6,12 +6,15 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
 
 internal fun MainActivity.dp(value: Float): Float = value * resources.displayMetrics.density
@@ -851,11 +854,13 @@ internal fun MainActivity.showFloorNotesDialog() {
 
     var selectedFloorIdx = workspace.activeFloorIndex.coerceIn(0, workspace.floors.lastIndex)
 
+    val outerScroll = ScrollView(this)
     val container = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dpInt(20f), dpInt(10f), dpInt(20f), dpInt(8f))
+        setPadding(dpInt(18f), dpInt(10f), dpInt(18f), dpInt(8f))
     }
 
+    // 1. Floor Selector Pills
     val floorLabel = TextView(this).apply {
         text = "Select Floor Notes:"
         textSize = 11.5f
@@ -872,8 +877,9 @@ internal fun MainActivity.showFloorNotesDialog() {
     }
     floorScroll.addView(floorRow)
 
-    val insertSpecsBtn = MaterialButton(this).apply {
-        text = "+ Paste Current Col Widths & Row Heights"
+    // 2. Capture Current Table Dimensions into the Notes Table
+    val captureBtn = MaterialButton(this).apply {
+        text = "+ Capture Current Table Specs"
         textSize = 11.5f
         isAllCaps = false
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -890,10 +896,52 @@ internal fun MainActivity.showFloorNotesDialog() {
         layoutParams = lp
     }
 
+    // 3. Summary Badge (Total Columns & Max Rows)
+    val summaryBadge = TextView(this).apply {
+        textSize = 12f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setTextColor(Color.parseColor("#1E3A8A"))
+        background = roundedBackground(MainActivity.INDIGO_SOFT, MainActivity.INDIGO_BORDER, radiusDp = 12f, strokeDp = 1f)
+        setPadding(dpInt(12f), dpInt(8f), dpInt(12f), dpInt(8f))
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, 0, 0, dpInt(8f))
+        layoutParams = lp
+    }
+
+    // 4. Rounded Card Wrapping the Specs Table (Col | Header | Width | Rows | Height)
+    val tableCard = MaterialCardView(this).apply {
+        setCardBackgroundColor(Color.parseColor(MainActivity.SURFACE_WHITE))
+        radius = dp(14f)
+        cardElevation = 0f
+        strokeWidth = dpInt(1f)
+        strokeColor = Color.parseColor(MainActivity.BORDER_HAIRLINE)
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    val tableRowsContainer = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+    tableCard.addView(tableRowsContainer)
+
+    // 5. Extra Custom Note Box
+    val extraNoteLabel = TextView(this).apply {
+        text = "Extra Custom Note:"
+        textSize = 11.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
+        setPadding(0, dpInt(12f), 0, dpInt(5f))
+    }
+
     val notesInput = EditText(this).apply {
-        stylePremiumInput(this, "Write row heights, column widths, or reminders here...")
-        minLines = 7
-        maxLines = 12
+        stylePremiumInput(this, "Write any extra reminder for this floor...")
+        minLines = 2
+        maxLines = 5
         gravity = Gravity.TOP or Gravity.START
         isSingleLine = false
         inputType = InputType.TYPE_CLASS_TEXT or
@@ -902,10 +950,108 @@ internal fun MainActivity.showFloorNotesDialog() {
     }
 
     val helperCaption = TextView(this).apply {
-        text = "Saved separately per floor • Notes never modify your table."
+        text = "Saved separately per floor • Notes never modify your live table."
         textSize = 11f
         setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
         setPadding(dpInt(4f), dpInt(6f), 0, 0)
+    }
+
+    fun makeCellView(
+        text: String,
+        weight: Float,
+        isHeader: Boolean,
+        alignCenter: Boolean = true
+    ): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 11.5f
+        typeface = Typeface.create(
+            Typeface.SANS_SERIF,
+            if (isHeader) Typeface.BOLD else Typeface.NORMAL
+        )
+        setTextColor(Color.parseColor(if (isHeader) MainActivity.SURFACE_WHITE else MainActivity.SLATE_INK))
+        gravity = if (alignCenter) Gravity.CENTER else (Gravity.START or Gravity.CENTER_VERTICAL)
+        setPadding(dpInt(6f), dpInt(8f), dpInt(6f), dpInt(8f))
+        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight)
+    }
+
+    fun buildSnapshotJson(floor: FloorSheet): String {
+        val doc = floor.document
+        val totalHeightCm = doc.rows.sumOf { it.heightCm.toDouble() }.toFloat()
+        val colsArr = JSONArray()
+        doc.columns.forEachIndexed { idx, col ->
+            val colRows = doc.getRowCountForColumn(idx)
+            val effRowH = if (doc.useCustomColumnRows) {
+                totalHeightCm / colRows.coerceAtLeast(1)
+            } else {
+                doc.rows.firstOrNull()?.heightCm ?: 0.68f
+            }
+            colsArr.put(JSONObject().apply {
+                put("col", "C${idx + 1}")
+                put("header", col.headerText.ifBlank { "-" })
+                put("width", String.format(Locale.US, "%.2f cm", col.widthCm))
+                put("rows", colRows.toString())
+                put("height", String.format(Locale.US, "%.2f cm", effRowH))
+            })
+        }
+        return JSONObject().apply {
+            put("totalCols", doc.columns.size)
+            put("maxRows", doc.rows.size)
+            put("items", colsArr)
+        }.toString()
+    }
+
+    fun renderSpecsTable(floor: FloorSheet) {
+        tableRowsContainer.removeAllViews()
+
+        val rawJson = floor.specNotesJson.ifBlank { buildSnapshotJson(floor) }
+        val rootObj = try {
+            JSONObject(rawJson)
+        } catch (_: Exception) {
+            JSONObject(buildSnapshotJson(floor))
+        }
+
+        val totalCols = rootObj.optInt("totalCols", floor.document.columns.size)
+        val maxRows = rootObj.optInt("maxRows", floor.document.rows.size)
+        val isCaptured = floor.specNotesJson.isNotBlank()
+        summaryBadge.text = if (isCaptured) {
+            "${floor.floorName} Saved Snapshot  •  $totalCols Cols  |  $maxRows Max Rows"
+        } else {
+            "${floor.floorName} Live Preview  •  $totalCols Cols  |  $maxRows Max Rows"
+        }
+
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.parseColor(MainActivity.INDIGO_ACCENT))
+        }
+        headerRow.addView(makeCellView("Col", 0.75f, isHeader = true))
+        headerRow.addView(makeCellView("Header", 1.75f, isHeader = true, alignCenter = false))
+        headerRow.addView(makeCellView("Width", 1.15f, isHeader = true))
+        headerRow.addView(makeCellView("Rows", 0.80f, isHeader = true))
+        headerRow.addView(makeCellView("Height", 1.15f, isHeader = true))
+        tableRowsContainer.addView(headerRow)
+
+        val items = rootObj.optJSONArray("items") ?: JSONArray()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val rowView = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setBackgroundColor(
+                    Color.parseColor(if (i % 2 == 0) MainActivity.SURFACE_WHITE else MainActivity.SURFACE_TINT)
+                )
+            }
+            rowView.addView(makeCellView(item.optString("col"), 0.75f, isHeader = false))
+            rowView.addView(makeCellView(item.optString("header"), 1.75f, isHeader = false, alignCenter = false))
+            rowView.addView(makeCellView(item.optString("width"), 1.15f, isHeader = false))
+            rowView.addView(makeCellView(item.optString("rows"), 0.80f, isHeader = false))
+            rowView.addView(makeCellView(item.optString("height"), 1.15f, isHeader = false))
+
+            val divider = View(this).apply {
+                setBackgroundColor(Color.parseColor(MainActivity.BORDER_HAIRLINE))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpInt(0.8f))
+            }
+            tableRowsContainer.addView(divider)
+            tableRowsContainer.addView(rowView)
+        }
     }
 
     fun saveDraftToSelectedFloor() {
@@ -946,57 +1092,35 @@ internal fun MainActivity.showFloorNotesDialog() {
         }
 
         val targetFloor = workspace.floors.getOrNull(selectedFloorIdx) ?: return
-        notesInput.hint = "Write notes for ${targetFloor.floorName} (e.g. Col widths, Row heights)..."
+        renderSpecsTable(targetFloor)
+        notesInput.hint = "Write extra note for ${targetFloor.floorName}..."
         notesInput.setText(targetFloor.notes)
         notesInput.setSelection(notesInput.text.length)
     }
 
-    insertSpecsBtn.setOnClickListener {
+    captureBtn.setOnClickListener {
         val targetFloor = workspace.floors.getOrNull(selectedFloorIdx) ?: return@setOnClickListener
-        val doc = targetFloor.document
-        val totalHeightCm = doc.rows.sumOf { it.heightCm.toDouble() }.toFloat()
-
-        val sb = StringBuilder()
-        sb.appendLine("--- ${targetFloor.floorName} Specs ---")
-        sb.appendLine("Columns: ${doc.columns.size} | Total Rows: ${doc.rows.size}")
-        doc.columns.forEachIndexed { idx, col ->
-            val colRows = doc.getRowCountForColumn(idx)
-            val effRowH = if (doc.useCustomColumnRows) {
-                totalHeightCm / colRows.coerceAtLeast(1)
-            } else {
-                doc.rows.firstOrNull()?.heightCm ?: 0.68f
-            }
-            sb.appendLine(
-                String.format(
-                    Locale.US,
-                    "C%d (%s): W=%.2fcm, %d rows (H=%.2fcm)",
-                    idx + 1,
-                    col.headerText.ifBlank { "-" },
-                    col.widthCm,
-                    colRows,
-                    effRowH
-                )
-            )
-        }
-
-        val existing = notesInput.text.toString().trimEnd()
-        val combined = if (existing.isEmpty()) sb.toString().trimEnd() else "$existing\n\n${sb.toString().trimEnd()}"
-        notesInput.setText(combined)
-        notesInput.setSelection(notesInput.text.length)
-        saveDraftToSelectedFloor()
+        targetFloor.specNotesJson = buildSnapshotJson(targetFloor)
+        saveDocumentState()
+        renderSpecsTable(targetFloor)
+        Toast.makeText(this, "Captured ${targetFloor.floorName} specs table", Toast.LENGTH_SHORT).show()
     }
 
     container.addView(floorLabel)
     container.addView(floorScroll)
-    container.addView(insertSpecsBtn)
+    container.addView(captureBtn)
+    container.addView(summaryBadge)
+    container.addView(tableCard)
+    container.addView(extraNoteLabel)
     container.addView(notesInput)
     container.addView(helperCaption)
 
+    outerScroll.addView(container)
     refreshFloorNotesUi()
 
     val builder = MaterialAlertDialogBuilder(this)
         .setTitle("Floor Notes")
-        .setView(container)
+        .setView(outerScroll)
         .setPositiveButton("Save Notes") { _, _ ->
             saveDraftToSelectedFloor()
             val name = workspace.floors.getOrNull(selectedFloorIdx)?.floorName ?: "Floor"
