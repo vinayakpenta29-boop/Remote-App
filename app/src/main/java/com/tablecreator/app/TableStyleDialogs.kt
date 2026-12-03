@@ -804,3 +804,99 @@ internal fun MainActivity.showColumnRowSplitDialog() {
         .setPositiveButton("Done") { _, _ -> saveDocumentState() }
     showPremiumDialog(builder)
 }
+
+internal fun MainActivity.showAppInformationDialog() {
+    val scroll = ScrollView(this)
+    val container = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dpInt(18f), dpInt(10f), dpInt(18f), dpInt(10f))
+    }
+
+    val introBadge = TextView(this).apply {
+        text = "Table Creator • Complete User Manual & Feature Guide"
+        textSize = 12f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setTextColor(Color.parseColor("#1E3A8A"))
+        background = roundedBackground(MainActivity.INDIGO_SOFT, MainActivity.INDIGO_BORDER, radiusDp = 12f, strokeDp = 1f)
+        setPadding(dpInt(12f), dpInt(9f), dpInt(12f), dpInt(9f))
+    }
+    container.addView(introBadge)
+
+    val sections = listOf(
+        "1. Multi-Floor Workspace" to (
+            "• Switch Floors: Tap any floor pill (e.g. 4th Floor, 3rd Floor) in the top bar to open that floor's independent table.\n" +
+            "• Add Floor: Tap '+ Add Floor' to create a new floor sheet. You can copy the current floor's column & header layout or start fresh.\n" +
+            "• Rename or Delete Floor: Long-press any floor pill to rename it or delete that floor without affecting other floors."
+        ),
+        "2. Roster Assignment (Salesman, Semi Salesman & Helper)" to (
+            "• Add Names: Open ⋮ → 'Add Names', select the Role pill (Salesman / Semi Salesman / Helper) and Floor pill, type a name, and tap Add. Each floor keeps its own separate name lists.\n" +
+            "• Edit or Move Names: Long-press any name in the list to edit its text, switch its role, or move it to another floor.\n" +
+            "• Assign to Table: Turn ON the Salesman, Semi Salesman, or Helper switch on the home screen. Tap column headers to check/uncheck which columns accept that role, then tap any cell in a checked column to pick a name (already-assigned names are automatically hidden to prevent duplicates)."
+        ),
+        "3. Eye Icon & Bottom Editing Dock" to (
+            "• Eye Button (Top Bar): Disabled by default when opening the app for a clean full-screen table view. Tap the Eye icon to show or hide all bottom editing tools.\n" +
+            "• Single & Multi-Select: Tap a cell to select it. Long-press a cell to enter Multi-Select mode, tap additional cells, and apply 'Bold Toggle', 'Fill Color', or 'Remove Cell' to all of them at once.\n" +
+            "• Safe Deletion: 'Remove Cell' shifts cells below it upward in that column. Remove Cell, - Column, and - Row always ask for confirmation first."
+        ),
+        "4. Column Rows, Sizing & Styling" to (
+            "• Col Rows (Split Layout): Tap 'Col Rows' in the bottom dock to set different row counts per column range (e.g., Cols 1–9 = 25 equal-height rows and Cols 10–11 = 30 rows) or switch back to 'Normal Table'.\n" +
+            "• Dimensions in cm: Use 'Col Width (cm)' and 'Row Height (cm)' sliders (or tap any column header) for exact centimeter sizing. Use 'क्र.' as a header for automatic serial numbering.\n" +
+            "• Headers & Borders: Customize the big top title, info bar (सेनापतीचे नाव / तारीख / वार), border thickness, corner curve, and font size."
+        ),
+        "5. Floor Notes, Export PDF & Backup" to (
+            "• Floor Notes (⋮ → Floor Notes): Capture a snapshot table of each floor's column widths, row counts, and row heights plus extra reminders—saved separately per floor without changing your live table.\n" +
+            "• Export PDF: Tap 'Export PDF' to open system Print Preview or download an A4 Landscape PDF fitted with exact 1 cm side margins.\n" +
+            "• Backup & Restore (⋮ → Backup & Restore): Export a .json backup file before uninstalling the app, and import it after reinstalling to restore all floors, tables, names, notes, and settings."
+        )
+    )
+
+    for ((heading, body) in sections) {
+        val card = com.google.android.material.card.MaterialCardView(this).apply {
+            setCardBackgroundColor(Color.parseColor(MainActivity.SURFACE_TINT))
+            radius = dp(16f)
+            cardElevation = 0f
+            strokeWidth = dpInt(1f)
+            strokeColor = Color.parseColor(MainActivity.BORDER_HAIRLINE)
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.setMargins(0, dpInt(10f), 0, 0)
+            layoutParams = lp
+        }
+
+        val cardBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dpInt(14f), dpInt(12f), dpInt(14f), dpInt(12f))
+        }
+
+        val titleView = TextView(this).apply {
+            text = heading
+            textSize = 13.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            setTextColor(Color.parseColor(MainActivity.INDIGO_ACCENT))
+            setPadding(0, 0, 0, dpInt(6f))
+        }
+
+        val descView = TextView(this).apply {
+            text = body
+            textSize = 12f
+            lineHeight = dpInt(18f)
+            setTextColor(Color.parseColor(MainActivity.SLATE_INK))
+        }
+
+        cardBody.addView(titleView)
+        cardBody.addView(descView)
+        card.addView(cardBody)
+        container.addView(card)
+    }
+
+    scroll.addView(container)
+
+    val builder = MaterialAlertDialogBuilder(this)
+        .setTitle("How to Use App")
+        .setView(scroll)
+        .setPositiveButton("Got It", null)
+    showPremiumDialog(builder)
+}
+
