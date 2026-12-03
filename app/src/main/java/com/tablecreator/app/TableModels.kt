@@ -422,13 +422,15 @@ data class FloorSheet(
     val id: String = UUID.randomUUID().toString(),
     var floorName: String,
     var document: TableDocument,
-    var notes: String = ""
+    var notes: String = "",
+    var specNotesJson: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("floorName", floorName)
         put("document", document.toJsonObject())
         put("notes", notes)
+        put("specNotesJson", specNotesJson)
     }
 
     companion object {
@@ -440,7 +442,8 @@ data class FloorSheet(
                 id = obj.optString("id", UUID.randomUUID().toString()),
                 floorName = name,
                 document = doc,
-                notes = obj.optString("notes", "")
+                notes = obj.optString("notes", ""),
+                specNotesJson = obj.optString("specNotesJson", "")
             )
         }
     }
