@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONObject
@@ -61,7 +63,7 @@ internal fun MainActivity.showBackupRestoreDialog() {
         setPadding(0, dpInt(12f), 0, dpInt(14f))
     }
 
-    var dialogRef: androidx.appcompat.app.AlertDialog? = null
+    var dialogRef: AlertDialog? = null
 
     val exportBackupBtn = MaterialButton(this).apply {
         text = "Export Backup File (.json)"
@@ -183,7 +185,6 @@ internal fun MainActivity.readAndConfirmBackupFromUri(uri: Uri) {
 private fun parseBackupWorkspace(rawJson: String): MultiFloorWorkspace? {
     return try {
         val root = JSONObject(rawJson)
-        // Supports full backup envelope ("workspace") or raw MultiFloorWorkspace JSON
         val workspaceObj = root.optJSONObject("workspace")
         if (workspaceObj != null) {
             MultiFloorWorkspace.fromJsonString(workspaceObj.toString())
@@ -220,7 +221,7 @@ internal fun MainActivity.drawTableFittedOnA4Landscape(
     pageWidthPts: Int,
     pageHeightPts: Int
 ) {
-    val sideMarginPts = 1.0f * MainActivity.PT_PER_CM
+    val sideMarginPts = 1.0f * MainActivity.PT_PER_CM // Exact 1 cm left and 1 cm right margin
     val topBottomMarginPts = 0.6f * MainActivity.PT_PER_CM
 
     val availW = (pageWidthPts - sideMarginPts * 2f).coerceAtLeast(1f)
