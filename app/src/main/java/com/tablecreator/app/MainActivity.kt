@@ -717,7 +717,8 @@ class MainActivity : AppCompatActivity() {
         popup.menu.add(0, 2, 1, "Add / Manage Floors")
         popup.menu.add(0, 3, 2, "Floor Notes")
         popup.menu.add(0, 4, 3, "Backup & Restore")
-        popup.menu.add(0, 5, 4, "Reset Current Floor Table")
+        popup.menu.add(0, 5, 4, "App Guide & Info")
+        popup.menu.add(0, 6, 5, "Reset Current Floor Table")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> {
@@ -737,6 +738,10 @@ class MainActivity : AppCompatActivity() {
                     true
                 }
                 5 -> {
+                    showAppInformationDialog()
+                    true
+                }
+                6 -> {
                     confirmResetTable()
                     true
                 }
@@ -745,6 +750,7 @@ class MainActivity : AppCompatActivity() {
         }
         popup.show()
     }
+
 
     private fun updateToolbarEnabledState() {
         val enabled = tableView.assignmentMode == AssignmentMode.NONE
