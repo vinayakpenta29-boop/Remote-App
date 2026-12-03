@@ -5,17 +5,21 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.switchmaterial.SwitchMaterial
 import org.json.JSONArray
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -41,6 +45,23 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences("table_creator_prefs", Context.MODE_PRIVATE)
     }
 
+    // Native Storage Access Framework launchers for Export & Import Backup (no storage permission needed)
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            writeBackupToUri(uri)
+        }
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            readAndConfirmBackupFromUri(uri)
+        }
+    }
+
     companion object {
         internal const val KEY_SALESMAN_JSON = "salesman_names_json"
         internal const val KEY_HELPER_JSON = "helper_names_json"
@@ -64,6 +85,16 @@ class MainActivity : AppCompatActivity() {
         internal const val PT_PER_CM = 72f / 2.54f
         internal const val A4_LANDSCAPE_WIDTH_PT = 842
         internal const val A4_LANDSCAPE_HEIGHT_PT = 595
+    }
+
+    internal fun launchBackupExportPicker() {
+        saveDocumentState()
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+        exportBackupLauncher.launch("TableCreator_Backup_$stamp.json")
+    }
+
+    internal fun launchBackupImportPicker() {
+        importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -685,7 +716,8 @@ class MainActivity : AppCompatActivity() {
         popup.menu.add(0, 1, 0, "Add Names")
         popup.menu.add(0, 2, 1, "Add / Manage Floors")
         popup.menu.add(0, 3, 2, "Floor Notes")
-        popup.menu.add(0, 4, 3, "Reset Current Floor Table")
+        popup.menu.add(0, 4, 3, "Backup & Restore")
+        popup.menu.add(0, 5, 4, "Reset Current Floor Table")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> {
@@ -701,6 +733,10 @@ class MainActivity : AppCompatActivity() {
                     true
                 }
                 4 -> {
+                    showBackupRestoreDialog()
+                    true
+                }
+                5 -> {
                     confirmResetTable()
                     true
                 }
