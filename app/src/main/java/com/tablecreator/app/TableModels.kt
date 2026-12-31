@@ -218,6 +218,40 @@ data class TableDocument(
         autoFillSerialNumbers()
     }
 
+    fun addCellBelowAndShiftDown(rowIdx: Int, colIdx: Int) {
+        val activeRows = getRowCountForColumn(colIdx)
+        if (rowIdx !in 0 until activeRows || colIdx !in columns.indices) return
+        if (isSerialColumn(colIdx)) {
+            autoFillSerialNumbers()
+            return
+        }
+
+        val insertRow = rowIdx + 1
+        if (insertRow >= activeRows) return
+
+        // Shift existing cell values downward from the bottom of the column up to insertRow
+        for (r in (activeRows - 1) downTo (insertRow + 1)) {
+            val currentCell = rows[r].cells.getOrNull(colIdx) ?: continue
+            val prevCell = rows[r - 1].cells.getOrNull(colIdx) ?: continue
+            currentCell.text = prevCell.text
+            currentCell.isBold = prevCell.isBold
+            currentCell.bgColor = prevCell.bgColor
+            currentCell.textColor = prevCell.textColor
+            currentCell.alignCenter = prevCell.alignCenter
+        }
+
+        // Clear the newly inserted cell right below the selected cell
+        rows.getOrNull(insertRow)?.cells?.getOrNull(colIdx)?.apply {
+            text = ""
+            isBold = false
+            bgColor = Color.WHITE
+            textColor = Color.BLACK
+            alignCenter = false
+        }
+        autoFillSerialNumbers()
+    }
+
+
     fun isColumnChecked(colIdx: Int, mode: AssignmentMode): Boolean {
         val col = columns.getOrNull(colIdx) ?: return false
         return when (mode) {
