@@ -1070,21 +1070,30 @@ internal fun MainActivity.showFloorNotesDialog() {
     fun renderSpecsTable(floor: FloorSheet) {
         tableRowsContainer.removeAllViews()
 
-        val rawJson = floor.specNotesJson.ifBlank { buildSnapshotJson(floor) }
-        val rootObj = try {
-            JSONObject(rawJson)
-        } catch (_: Exception) {
-            JSONObject(buildSnapshotJson(floor))
+        // Never auto-pull live table sizes; only show what was explicitly captured and locked
+        if (floor.specNotesJson.isBlank()) {
+            summaryBadge.text = "${floor.floorName} • No Locked Snapshot Yet"
+            val emptyMsg = TextView(this).apply {
+                text = "Tap '+ Capture Current Table Specs' above to lock this floor's current column widths and row heights."
+                textSize = 12f
+                setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
+                gravity = Gravity.CENTER
+                setPadding(dpInt(16f), dpInt(20f), dpInt(16f), dpInt(20f))
+            }
+            tableRowsContainer.addView(emptyMsg)
+            return
         }
 
-        val totalCols = rootObj.optInt("totalCols", floor.document.columns.size)
-        val maxRows = rootObj.optInt("maxRows", floor.document.rows.size)
-        val isCaptured = floor.specNotesJson.isNotBlank()
-        summaryBadge.text = if (isCaptured) {
-            "${floor.floorName} Saved Snapshot  •  $totalCols Cols  |  $maxRows Max Rows"
-        } else {
-            "${floor.floorName} Live Preview  •  $totalCols Cols  |  $maxRows Max Rows"
+        val rootObj = try {
+            JSONObject(floor.specNotesJson)
+        } catch (_: Exception) {
+            summaryBadge.text = "${floor.floorName} • Saved Snapshot Error"
+            return
         }
+
+        val totalCols = rootObj.optInt("totalCols", 0)
+        val maxRows = rootObj.optInt("maxRows", 0)
+        summaryBadge.text = "${floor.floorName} Locked Snapshot  •  $totalCols Cols  |  $maxRows Max Rows"
 
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1170,7 +1179,11 @@ internal fun MainActivity.showFloorNotesDialog() {
         targetFloor.specNotesJson = buildSnapshotJson(targetFloor)
         saveDocumentState()
         renderSpecsTable(targetFloor)
-        Toast.makeText(this, "Captured ${targetFloor.floorName} specs table", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            this,
+            "Locked ${targetFloor.floorName} table specs! Won't change until you capture again.",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     container.addView(floorLabel)
