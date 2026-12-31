@@ -277,20 +277,18 @@ internal fun TableDocument.getNameListForRole(role: AssignmentMode): MutableList
     AssignmentMode.NONE -> salesmanNames
 }
 
-private val LEADING_NUMBER_REGEX = Regex("^\\s*(\\d+)")
-
-internal fun sortNamesInNumberSeries(list: MutableList<String>) {
-    list.sortWith(
-        compareBy<String>(
-            { name ->
-                val match = LEADING_NUMBER_REGEX.find(name)
-                match?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE
-            },
-            { name -> name.trim().lowercase(Locale.getDefault()) }
-        )
-    )
+private fun moveOrInsertAtPosition(
+    list: MutableList<String>,
+    item: String,
+    oneBasedPosition: Int?
+) {
+    val safeIndex = if (oneBasedPosition != null) {
+        (oneBasedPosition - 1).coerceIn(0, list.size)
+    } else {
+        list.size
+    }
+    list.add(safeIndex, item)
 }
-
 
 internal fun MainActivity.showUnifiedAddNamesDialog() {
     saveDocumentState()
@@ -393,6 +391,15 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
         layoutParams = lp
     }
 
+    val posInput = EditText(this).apply {
+        stylePremiumInput(this, "#")
+        inputType = InputType.TYPE_CLASS_NUMBER
+        gravity = Gravity.CENTER
+        val lp = LinearLayout.LayoutParams(dpInt(54f), ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.setMargins(0, 0, dpInt(6f), 0)
+        layoutParams = lp
+    }
+
     val nameInput = EditText(this).apply {
         stylePremiumInput(this, "Enter name")
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -409,10 +416,11 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        lp.setMargins(dpInt(8f), 0, 0, 0)
+        lp.setMargins(dpInt(6f), 0, 0, 0)
         layoutParams = lp
     }
 
+    inputRow.addView(posInput)
     inputRow.addView(nameInput)
     inputRow.addView(addBtn)
 
@@ -495,12 +503,10 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
         val targetFloor = workspace.floors.getOrNull(selectedFloorIdx) ?: return
         val sourceList = targetFloor.document.getNameListForRole(selectedRole)
 
-        // Always keep this floor's role list sorted in number series
-        sortNamesInNumberSeries(sourceList)
-
+        // Keep exact manual order — never sort by leading numbers inside the name
         val roleText = roleDisplayName(selectedRole)
         nameInput.hint = "Enter $roleText for ${targetFloor.floorName}"
-        listHeaderLabel.text = "${targetFloor.floorName} • $roleText List (${sourceList.size}) • Auto Number Series"
+        listHeaderLabel.text = "${targetFloor.floorName} • $roleText List (${sourceList.size}) • Long-press to edit/reorder"
 
         rawNamesOrder.clear()
         rawNamesOrder.addAll(sourceList)
@@ -539,9 +545,10 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
             Toast.makeText(this, "Already exists in ${targetFloor.floorName}", Toast.LENGTH_SHORT).show()
             return@setOnClickListener
         }
-        targetList.add(newName)
-        sortNamesInNumberSeries(targetList)
+        val manualPos = posInput.text.toString().trim().toIntOrNull()
+        moveOrInsertAtPosition(targetList, newName, manualPos)
         saveDocumentState()
+        posInput.setText("")
         nameInput.setText("")
         refreshSelectionUi()
     }
@@ -552,6 +559,7 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
             currentName = existingName,
             currentFloorIdx = selectedFloorIdx,
             currentRole = selectedRole,
+            currentPositionOneBased = position + 1,
             onUpdated = {
                 refreshSelectionUi()
             }
@@ -582,6 +590,7 @@ internal fun MainActivity.showEditExistingNameDialog(
     currentName: String,
     currentFloorIdx: Int,
     currentRole: AssignmentMode,
+    currentPositionOneBased: Int,
     onUpdated: () -> Unit
 ) {
     val currentFloor = workspace.floors.getOrNull(currentFloorIdx) ?: return
@@ -596,12 +605,25 @@ internal fun MainActivity.showEditExistingNameDialog(
     }
 
     val infoBadge = TextView(this).apply {
-        text = "Current: ${currentFloor.floorName} • $currentRoleLabel"
+        text = "Current: #$currentPositionOneBased • ${currentFloor.floorName} • $currentRoleLabel"
         textSize = 12f
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         setTextColor(Color.parseColor("#1E3A8A"))
         background = roundedBackground(MainActivity.INDIGO_SOFT, MainActivity.INDIGO_BORDER, radiusDp = 12f, strokeDp = 1f)
         setPadding(dpInt(12f), dpInt(8f), dpInt(12f), dpInt(8f))
+    }
+
+    val posLabel = TextView(this).apply {
+        text = "Series Number (1, 2, 3...):"
+        textSize = 11.5f
+        setTextColor(Color.parseColor(MainActivity.SLATE_MUTED))
+        setPadding(0, dpInt(12f), 0, dpInt(4f))
+    }
+
+    val editPosInput = EditText(this).apply {
+        stylePremiumInput(this, "Position number (e.g. 1)")
+        inputType = InputType.TYPE_CLASS_NUMBER
+        setText(currentPositionOneBased.toString())
     }
 
     val nameLabel = TextView(this).apply {
@@ -750,6 +772,8 @@ internal fun MainActivity.showEditExistingNameDialog(
     }
 
     container.addView(infoBadge)
+    container.addView(posLabel)
+    container.addView(editPosInput)
     container.addView(nameLabel)
     container.addView(editNameInput)
     container.addView(roleLabel)
@@ -772,10 +796,11 @@ internal fun MainActivity.showEditExistingNameDialog(
             val oldList = currentFloor.document.getNameListForRole(currentRole)
             val destinationFloor = workspace.floors.getOrNull(editedFloorIdx) ?: return@setPositiveButton
             val destinationList = destinationFloor.document.getNameListForRole(editedRole)
+            val targetPos = editPosInput.text.toString().trim().toIntOrNull()
 
             oldList.remove(currentName)
             if (destinationList.none { it.equals(updatedText, ignoreCase = true) }) {
-                destinationList.add(updatedText)
+                moveOrInsertAtPosition(destinationList, updatedText, targetPos)
             }
 
             // Immediately replace the old name with the updated name in the table
@@ -791,24 +816,17 @@ internal fun MainActivity.showEditExistingNameDialog(
                 }
             }
 
-            // Keep the active canvas in sync and redraw immediately
-            if (currentFloor === workspace.activeFloor) {
-                tableView.invalidate()
-            } else {
-                tableView.invalidate()
-            }
-
+            tableView.invalidate()
             saveDocumentState()
             onUpdated()
             val destRole = roleDisplayName(editedRole)
             val cellNote = if (updatedCells > 0) " • Updated $updatedCells cell(s) in table" else ""
             Toast.makeText(
                 this,
-                "Updated: $updatedText → ${destinationFloor.floorName} ($destRole)$cellNote",
+                "Updated #$targetPos: $updatedText → ${destinationFloor.floorName} ($destRole)$cellNote",
                 Toast.LENGTH_SHORT
             ).show()
         }
-                
         .setNegativeButton("Cancel", null)
         .setNeutralButton("Delete") { _, _ ->
             currentFloor.document.getNameListForRole(currentRole).remove(currentName)
@@ -829,8 +847,7 @@ internal fun MainActivity.showNameSpinnerDialog(rowIdx: Int, colIdx: Int, mode: 
     val doc = tableView.document
     val floorName = workspace.activeFloor.floorName
     val cell = doc.rows.getOrNull(rowIdx)?.cells?.getOrNull(colIdx) ?: return
-    val masterList = doc.getNameListForRole(mode);
-        sortNamesInNumberSeries(masterList)
+    val masterList = doc.getNameListForRole(mode)
     val usedNames = doc.getUsedNamesInCheckedColumns(mode, excludeRow = rowIdx, excludeCol = colIdx)
 
     val availableNames = masterList.filter { it !in usedNames }
