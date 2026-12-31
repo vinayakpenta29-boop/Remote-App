@@ -277,6 +277,21 @@ internal fun TableDocument.getNameListForRole(role: AssignmentMode): MutableList
     AssignmentMode.NONE -> salesmanNames
 }
 
+private val LEADING_NUMBER_REGEX = Regex("^\\s*(\\d+)")
+
+internal fun sortNamesInNumberSeries(list: MutableList<String>) {
+    list.sortWith(
+        compareBy<String>(
+            { name ->
+                val match = LEADING_NUMBER_REGEX.find(name)
+                match?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE
+            },
+            { name -> name.trim().lowercase(Locale.getDefault()) }
+        )
+    )
+}
+
+
 internal fun MainActivity.showUnifiedAddNamesDialog() {
     saveDocumentState()
 
@@ -440,6 +455,8 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
         )
     }
 
+    val rawNamesOrder = mutableListOf<String>()
+
     fun refreshSelectionUi() {
         styleRolePill(salesmanPill, selectedRole == AssignmentMode.SALESMAN, MainActivity.INDIGO_ACCENT)
         styleRolePill(semiSalesmanPill, selectedRole == AssignmentMode.SEMI_SALESMAN, MainActivity.AMBER_ACCENT)
@@ -477,12 +494,21 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
 
         val targetFloor = workspace.floors.getOrNull(selectedFloorIdx) ?: return
         val sourceList = targetFloor.document.getNameListForRole(selectedRole)
+
+        // Always keep this floor's role list sorted in number series
+        sortNamesInNumberSeries(sourceList)
+
         val roleText = roleDisplayName(selectedRole)
         nameInput.hint = "Enter $roleText for ${targetFloor.floorName}"
-        listHeaderLabel.text = "${targetFloor.floorName} • $roleText List (${sourceList.size}) • Long-press to edit/move"
+        listHeaderLabel.text = "${targetFloor.floorName} • $roleText List (${sourceList.size}) • Auto Number Series"
+
+        rawNamesOrder.clear()
+        rawNamesOrder.addAll(sourceList)
 
         displayedNames.clear()
-        displayedNames.addAll(sourceList)
+        sourceList.forEachIndexed { idx, name ->
+            displayedNames.add("${idx + 1}.  $name")
+        }
         adapter.notifyDataSetChanged()
     }
 
@@ -514,13 +540,14 @@ internal fun MainActivity.showUnifiedAddNamesDialog() {
             return@setOnClickListener
         }
         targetList.add(newName)
+        sortNamesInNumberSeries(targetList)
         saveDocumentState()
         nameInput.setText("")
         refreshSelectionUi()
     }
 
     listView.setOnItemLongClickListener { _, _, position, _ ->
-        val existingName = displayedNames.getOrNull(position) ?: return@setOnItemLongClickListener true
+        val existingName = rawNamesOrder.getOrNull(position) ?: return@setOnItemLongClickListener true
         showEditExistingNameDialog(
             currentName = existingName,
             currentFloorIdx = selectedFloorIdx,
@@ -802,7 +829,8 @@ internal fun MainActivity.showNameSpinnerDialog(rowIdx: Int, colIdx: Int, mode: 
     val doc = tableView.document
     val floorName = workspace.activeFloor.floorName
     val cell = doc.rows.getOrNull(rowIdx)?.cells?.getOrNull(colIdx) ?: return
-    val masterList = doc.getNameListForRole(mode)
+    val masterList = doc.getNameListForRole(mode),
+        sortNamesInNumberSeries(masterList)
     val usedNames = doc.getUsedNamesInCheckedColumns(mode, excludeRow = rowIdx, excludeCol = colIdx)
 
     val availableNames = masterList.filter { it !in usedNames }
