@@ -488,6 +488,7 @@ class MainActivity : AppCompatActivity() {
         val actions = listOf(
             "Edit Cell" to { showCellEditorDialog() },
             "Bold Toggle" to { toggleCellBold() },
+            "Add Cell" to { addCellBelowSelected() },
             "Remove Cell" to { confirmRemoveSelectedCell() },
             "Fill Color" to { showColorPickerDialog() },
             "Col Width (cm)" to { showColumnWidthDialog() },
@@ -820,6 +821,30 @@ class MainActivity : AppCompatActivity() {
         cell.isBold = !cell.isBold
         tableView.invalidate()
         saveDocumentState()
+    }
+
+        private fun addCellBelowSelected() {
+        val doc = tableView.document
+        val r = tableView.selectedRow
+        val c = tableView.selectedCol
+        val activeRows = doc.getRowCountForColumn(c)
+
+        if (doc.isSerialColumn(c)) {
+            Toast.makeText(this, "Serial number column auto-updates", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (r >= activeRows - 1) {
+            Toast.makeText(this, "Already at the bottom row of this column", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        doc.addCellBelowAndShiftDown(r, c)
+        tableView.clearMultiSelection()
+        tableView.selectedRow = r + 1
+        tableView.invalidate()
+        saveDocumentState()
+        updateStatus()
+        Toast.makeText(this, "Added blank cell at [R${r + 2}, C${c + 1}]", Toast.LENGTH_SHORT).show()
     }
 
     private fun confirmRemoveSelectedCell() {
