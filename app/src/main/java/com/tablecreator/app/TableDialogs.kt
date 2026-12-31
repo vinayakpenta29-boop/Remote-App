@@ -829,7 +829,7 @@ internal fun MainActivity.showNameSpinnerDialog(rowIdx: Int, colIdx: Int, mode: 
     val doc = tableView.document
     val floorName = workspace.activeFloor.floorName
     val cell = doc.rows.getOrNull(rowIdx)?.cells?.getOrNull(colIdx) ?: return
-    val masterList = doc.getNameListForRole(mode),
+    val masterList = doc.getNameListForRole(mode);
         sortNamesInNumberSeries(masterList)
     val usedNames = doc.getUsedNamesInCheckedColumns(mode, excludeRow = rowIdx, excludeCol = colIdx)
 
