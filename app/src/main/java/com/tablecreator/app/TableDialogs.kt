@@ -751,15 +751,37 @@ internal fun MainActivity.showEditExistingNameDialog(
                 destinationList.add(updatedText)
             }
 
+            // Immediately replace the old name with the updated name in the table
+            var updatedCells = 0
+            val targetDoc = currentFloor.document
+            for (r in targetDoc.rows.indices) {
+                for (c in targetDoc.columns.indices) {
+                    val cell = targetDoc.rows[r].cells.getOrNull(c) ?: continue
+                    if (cell.text.trim().equals(currentName.trim(), ignoreCase = true)) {
+                        cell.text = updatedText
+                        updatedCells++
+                    }
+                }
+            }
+
+            // Keep the active canvas in sync and redraw immediately
+            if (currentFloor === workspace.activeFloor) {
+                tableView.invalidate()
+            } else {
+                tableView.invalidate()
+            }
+
             saveDocumentState()
             onUpdated()
             val destRole = roleDisplayName(editedRole)
+            val cellNote = if (updatedCells > 0) " • Updated $updatedCells cell(s) in table" else ""
             Toast.makeText(
                 this,
-                "Updated: $updatedText → ${destinationFloor.floorName} ($destRole)",
+                "Updated: $updatedText → ${destinationFloor.floorName} ($destRole)$cellNote",
                 Toast.LENGTH_SHORT
             ).show()
         }
+                
         .setNegativeButton("Cancel", null)
         .setNeutralButton("Delete") { _, _ ->
             currentFloor.document.getNameListForRole(currentRole).remove(currentName)
